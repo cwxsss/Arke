@@ -310,7 +310,7 @@ fn main() {
         .lines()
         .filter_map(|line| line.split_once('='))
         .find_map(|(key, value)| (key.trim() == "repo").then(|| value.trim().trim_matches('"')))
-        .expect("release.toml needs a repo");
+        .unwrap_or_else(|| panic!("release.toml needs a repo"));
     let repo = std::env::var("ARKE_RELEASES_REPO").unwrap_or_else(|_| source.to_owned());
     println!("cargo:rustc-env=ARKE_SOURCE_URL=https://github.com/{source}");
     println!("cargo:rustc-env=ARKE_VERSION={version}");

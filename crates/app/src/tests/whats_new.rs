@@ -622,6 +622,8 @@ fn stays_closed_for_a_new_install_nightly_or_when_off(cx: &mut TestAppContext) {
 /// highlights: its cards are on top. The switch turns the automatic page off.
 #[gpui::test]
 fn settings_about_shows_it_and_turns_it_off(cx: &mut TestAppContext) {
+    // This test checks the bundled changelog, not a preceding test's sample.
+    crate::whats_new::set_changelog_for_test(None);
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
@@ -903,7 +905,12 @@ fn switching_the_channel_drops_the_old_answer(cx: &mut TestAppContext) {
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
     cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(3000.)));
-    change(cx, |st| st.update_channel_choice = Some(Channel::Stable));
+    change(cx, |st| {
+        st.update_channel_choice = Some(Channel::Stable);
+        // Check the reset in isolation. With automatic updates enabled and a
+        // configured repository the new channel immediately starts a check.
+        st.update_auto = false;
+    });
     cx.dispatch_action(crate::workspace::OpenSettings);
     cx.run_until_parked();
     settings_category(cx, &t!("settings.about"));
@@ -968,9 +975,14 @@ fn a_screen_reader_hears_the_update_state(cx: &mut TestAppContext) {
         "{:?}",
         card.description()
     );
+    let expected = if crate::build_info::RELEASES_REPO.is_empty() {
+        t!("update.no_source").into_owned()
+    } else {
+        up_to_date
+    };
     let status = screen
         .with_role("Status")
-        .find(|n| n.label() == t!("update.no_source"))
+        .find(|n| n.label() == expected)
         .expect("the state line is a status");
     assert!(
         status.actions().contains(&"Focus"),
