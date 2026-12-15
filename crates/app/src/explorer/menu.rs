@@ -231,6 +231,8 @@ pub(crate) enum MenuCommand {
     /// Pin or unpin (the current folder if nothing is selected). Goes to the tiles if one is free,
     /// else the list below.
     TogglePin,
+    /// Apply or remove one of the user-defined coloured labels from selected paths.
+    SetTag(usize),
     /// Open this folder in a new window.
     OpenInNewWindow,
     /// Windows Properties dialog, opened in the menu process so third-party property sheets stay
@@ -475,7 +477,12 @@ impl MenuEntry {
 
     const fn has_mark(&self) -> bool {
         match self {
-            Self::Item(i) => i.icon.is_some() || i.glyph.is_some() || i.checked,
+            Self::Item(i) => {
+                i.icon.is_some()
+                    || i.glyph.is_some()
+                    || i.checked
+                    || matches!(i.command, MenuCommand::SetTag(_))
+            }
             Self::Submenu { icon, glyph, .. } => icon.is_some() || glyph.is_some(),
             Self::Actions(_) | Self::Separator => false,
         }

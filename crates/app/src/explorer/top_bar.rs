@@ -589,6 +589,125 @@ impl Explorer {
         ]
     }
 
+    pub(crate) fn wide_header(&self) -> bool {
+        self.display.bar.favorites_top && self.display.search_in_path && !self.pane.split
+    }
+
+    pub(super) fn combined_search(&self) -> bool {
+        self.display.search_in_path && !self.wide_header()
+    }
+
+    fn home_destination(cx: &gpui::App) -> AnyElement {
+        let tip = cx
+            .try_global::<crate::settings::GlobalSettings>()
+            .and_then(|g| g.0.read(cx).settings.home_button_folder.as_ref())
+            .map_or_else(
+                || t!("home.title").into_owned(),
+                |p| p.display().to_string(),
+            );
+        super::ghost_button("nav-home", Icon::KfHome, true, tip, |_, window, cx| {
+            window.dispatch_action(Box::new(crate::workspace::OpenHomeButton), cx);
+        })
+        .into_any_element()
+    }
+
+    /// Draw the active pane's controls across the whole window. The two rows keep
+    /// the same toolbar focus chain, command handlers and layout marks as the pane.
+    pub(crate) fn render_wide_header(
+        &mut self,
+        favorites: AnyElement,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        use crate::layout::marks::{self, Mark};
+        self.path_bar.home = None;
+        self.note_path_mode(None);
+        let held = self.toolbar.focus.is_focused(window);
+        let ring = held && window.last_input_was_keyboard();
+        self.toolbar.begin_lead(held, ring);
+        let nav = self.render_pane_nav(cx);
+        let path = self.render_path_slot(false, false, window, cx);
+        let state = self.search_box_state(window, cx);
+        let room = window.viewport_size().width;
+        let width = if room < theme::scaled_px(560.) && state != SearchBox::Typing {
+            theme::h_ctl()
+        } else {
+            (room / 6.).clamp(theme::h_ctl() * 3., theme::scaled_px(400.) * (2. / 3.))
+        };
+        self.sync_search_placeholder(width, window, cx);
+        let search = self
+            .render_filter_box(state, width, false, window, cx)
+            .into_any_element();
+        let row = || {
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(theme::s_4())
+                .h(if marks::on() {
+                    theme::h_ctx()
+                } else {
+                    theme::compact_header_row()
+                })
+                .px(theme::s_8())
+        };
+        let first = row()
+            .debug_selector(|| "top-navigation".to_owned())
+            .children(nav)
+            .child(super::ghost_button(
+                "up",
+                Icon::ArrowUp,
+                self.can_go_up(),
+                t!("nav.up"),
+                cx.listener(|this, _: &ClickEvent, w, cx| this.go_up(&GoUp, w, cx)),
+            ))
+            .child(Self::home_destination(cx))
+            .child(div().flex().flex_1().min_w_0().h_full().child(path))
+            .child(search);
+        self.toolbar.begin(held, ring);
+        let selecting = !self.search.mode && !self.selection.is_empty();
+        let fold = self.row_layout(selecting, window);
+        self.row_fold.row = Some(fold);
+        let actions = match fold.selection {
+            Some(layout) if selecting => self.render_selection_actions(layout, cx),
+            _ => self.render_folder_actions(true, cx),
+        };
+        let tools = self
+            .render_view_controls(&fold, window, cx)
+            .into_any_element();
+        if self.toolbar.end() {
+            window.request_animation_frame();
+        }
+        let commands = Self::bar_space(row(), cx)
+            .min_h(marks::bar_room() + theme::s_4())
+            .debug_selector(|| "top-commands".to_owned())
+            .child(favorites)
+            .child(super::view::buttons::vertical_divider())
+            .child(actions)
+            .child(tools);
+        let this = cx.entity().downgrade();
+        let header = div()
+            .id("pane-row")
+            .debug_selector(|| "pane-row".to_owned())
+            .key_context("Explorer")
+            .map(|d| Self::root_actions(d, cx))
+            .a11y(gpui::Role::Toolbar, t!("a11y.toolbar"))
+            .when(held, |d| {
+                d.key_context("Toolbar")
+                    .track_focus(&self.toolbar.focus)
+                    .on_key_down(cx.listener(Self::toolbar_key))
+                    .on_click(move |event, window, cx| {
+                        Self::toolbar_press(&this, event, window, cx)
+                    })
+            })
+            .flex()
+            .flex_none()
+            .flex_col()
+            .child(marks::mark(first, Mark::TopNavigation))
+            .child(marks::mark(commands, Mark::PaneBar));
+        header.into_any_element()
+    }
+
     // ───────────────────────── Pane row ─────────────────────────
 
     /// The pane's first row: Up, the path bar, the folder's or the selection's buttons, and the
@@ -675,6 +794,7 @@ impl Explorer {
             .pl(theme::s_8())
             .pr(theme::s_12())
             .child(up)
+            .children(self.display.bar.favorites_top.then(|| Self::home_destination(cx)))
             .child(
                 div()
                     .relative()
@@ -730,12 +850,31 @@ impl Explorer {
             .flex_none()
             .items_center()
             .gap(theme::s_4())
-            .h(theme::h_ctx())
+            .h(if self.display.bar.favorites_top {
+                theme::compact_header_row()
+            } else {
+                theme::h_ctx()
+            })
             .pl(theme::s_8())
             .pr(theme::s_12())
             .child(up)
+            .children(
+                self.display
+                    .bar
+                    .favorites_top
+                    .then(|| Self::home_destination(cx)),
+            )
             .child(div().flex().flex_1().min_w(path_min()).h_full().child(path))
-            .children(search.map(crate::page_filter::title_slot))
+            .children(search.map(|input| {
+                crate::page_filter::title_slot_scaled(
+                    input,
+                    if self.display.bar.favorites_top {
+                        2. / 3.
+                    } else {
+                        1.
+                    },
+                )
+            }))
             .children(overlays);
         match nav {
             // Laid out as the pane bar lays out the group and its row, so the path box is where

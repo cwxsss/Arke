@@ -53,6 +53,14 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let (id, title) = section_id(section);
+        let title = if section == SidebarSection::Favorites
+            && self.toggle_in_header(cx)
+            && !crate::layout::marks::on()
+        {
+            SharedString::from(t!("col.location").into_owned())
+        } else {
+            title
+        };
         let (cued, cue) = &self.section_cue;
         let turning = (*cued == Some(section) && cue.live_at(std::time::Instant::now()))
             .then(|| cue.serial());

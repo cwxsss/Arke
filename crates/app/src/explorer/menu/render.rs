@@ -679,7 +679,42 @@ impl Explorer {
         let key = level * LEVEL_STRIDE + ix;
         let geometry = Rc::clone(&menu.geometry);
         let popups = menu.group.clone();
-        let mark = marks.then(|| row_mark(icon, glyph, checked));
+        let mark = marks.then(|| {
+            if let Some(MenuCommand::SetTag(slot)) = command
+                && let Some(tag) = SettingsStore::global(cx)
+                    .read(cx)
+                    .settings
+                    .tag_definitions
+                    .get(slot)
+            {
+                let color = tag.color;
+                return div()
+                    .size(theme::icon())
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        div()
+                            .debug_selector(move || format!("tag-swatch-{slot}"))
+                            .size(theme::s_12())
+                            .rounded(theme::R_FULL)
+                            .bg(theme::tag_color(color))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .when(checked, |dot| {
+                                dot.child(
+                                    svg()
+                                        .path(Icon::Check.path())
+                                        .size(theme::s_12())
+                                        .text_color(theme::tag_ink(color)),
+                                )
+                            }),
+                    );
+            }
+            row_mark(icon, glyph, checked)
+        });
         // Chevrons point left when this level's submenu opens to the left, and in a level that
         // itself opened to the left.
         let chevron_left = menu

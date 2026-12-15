@@ -705,6 +705,22 @@ pub(super) static ROWS: &[Row] = &[
     .words(&["system files"])
     .holds(on_off!(show_protected)),
     Row::new(
+        (P::Browsing, G::Shown, 35),
+        "new-name-format",
+        "settings.new_name_format",
+        files::new_name_format,
+    )
+    .words(&[
+        "settings.new_name_format_desc",
+        "yyyyMMdd",
+        "HHmmss",
+        "naming",
+    ])
+    .holds(plain!(new_name_format, |s| Cow::Owned(
+        s.new_name_format
+            .pattern(&t!("settings.new_name_format_sample"))
+    ))),
+    Row::new(
         (P::Browsing, G::Shown, 40),
         "show-extensions",
         "settings.show_extensions",
@@ -967,10 +983,27 @@ pub(super) static ROWS: &[Row] = &[
         tabs_sidebar::new_tab,
     )
     .words(&["ctrl+t"])
-    .holds(plain!(new_tab, |s| label_of(
-        &tabs_sidebar::new_tab_options(),
-        &s.new_tab
-    ))),
+    .holds(Holds::Value(Value {
+        differs: |s, d| s.new_tab != d.new_tab || s.new_tab_folder != d.new_tab_folder,
+        copy: |to, from| {
+            to.new_tab = from.new_tab;
+            to.new_tab_folder.clone_from(&from.new_tab_folder);
+        },
+        words: |s| label_of(&tabs_sidebar::new_tab_options(), &s.new_tab),
+    })),
+    Row::new(
+        (P::TabsWindows, G::Tabs, 35),
+        "home-button-folder",
+        "settings.home_button",
+        tabs_sidebar::home_destination,
+    )
+    .holds(plain!(home_button_folder, |s| s
+        .home_button_folder
+        .as_ref()
+        .map_or_else(
+            || t!("home.title"),
+            |p| Cow::Owned(p.display().to_string())
+        ))),
     Row::new(
         (P::TabsWindows, G::Tabs, 40),
         "last-tab",
@@ -1000,6 +1033,14 @@ pub(super) static ROWS: &[Row] = &[
     )
     .holds(on_off!(single_window)),
     // Sidebar and Home.
+    Row::new(
+        (P::SidebarHome, G::Sidebar, 1),
+        "tags",
+        "settings.tags",
+        files::tags,
+    )
+    .words(&["label", "tag", "color", "settings.tags_desc"])
+    .holds(Holds::UserData),
     Row::new(
         (P::SidebarHome, G::Sidebar, 10),
         "sidebar-peek",
@@ -1112,6 +1153,14 @@ pub(super) static ROWS: &[Row] = &[
     .sub()
     .words(&["ctrl+f"])
     .holds(plain!(search_default, |s| s.search_default.label())),
+    Row::new(
+        (P::Search, G::SearchTop, 30),
+        "search-on-type",
+        "settings.search_on_type",
+        search_page::search_on_type,
+    )
+    .words(&["type ahead", "instant", "live", "filter"])
+    .holds(on_off!(search_on_type)),
     Row::new(
         (P::Search, G::Index, 5),
         "index-status",
@@ -1248,6 +1297,14 @@ pub(super) static ROWS: &[Row] = &[
     // A key and an icon only Windows has.
     .when(|_| cfg!(windows))
     .holds(on_off!(win_e_opens_arke)),
+    Row::new(
+        (P::Integration, G::WindowsShell, 25),
+        "save-bar",
+        "settings.save_bar",
+        startup::save_bar,
+    )
+    .windows()
+    .holds(on_off!(save_bar)),
     Row::new(
         (P::Integration, G::WindowsShell, 30),
         "start-menu",

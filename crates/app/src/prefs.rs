@@ -220,8 +220,7 @@ impl Col {
             Self::Name => theme::col_name_max(),
             // Full date-times are longer.
             // Scaled like every other column: at 150 % a fixed width was too narrow (#1304).
-            Self::Modified | Self::Created if full_dates() => theme::scaled_px(180.),
-            Self::Modified | Self::Created => theme::col_modified(),
+            Self::Modified | Self::Created => date_column_width(full_dates()),
             Self::Type => theme::col_type(),
             Self::Size => theme::col_size(),
             Self::Extension => theme::col_extension(),
@@ -716,6 +715,21 @@ pub(crate) fn single_click() -> bool {
 /// Single-click mode selects the item the pointer rests on (#46).
 pub(crate) fn point_to_select() -> bool {
     single_click() && POINT_TO_SELECT.load(Ordering::Relaxed)
+}
+
+/// Reserve the same space before every timestamp, including the gap after the badge.
+pub(crate) fn date_lead() -> Pixels {
+    let slot = match &*rust_i18n::locale() {
+        "zh-CN" | "zh-TW" | "ja" => 58.,
+        "en" | "ko" => 70.,
+        _ => 102.,
+    };
+    theme::scaled_px(slot) + theme::s_6()
+}
+
+pub(crate) fn date_column_width(full: bool) -> Pixels {
+    let text = if full { 152. } else { 64. };
+    theme::col_modified().max(date_lead() + theme::scaled_px(text))
 }
 
 /// Modified column width: dragged value or default (full date-times are longer).

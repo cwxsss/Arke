@@ -243,6 +243,7 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
                 "settings.show_hidden",
                 "settings.hide_dotfiles",
                 "settings.show_protected",
+                "settings.new_name_format",
                 "settings.show_extensions",
                 "settings.show_thumbnails",
                 "settings.network_thumbnails",

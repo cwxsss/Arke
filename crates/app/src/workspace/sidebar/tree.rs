@@ -453,7 +453,7 @@ impl Sidebar {
                 })
                 // A favorite's own row takes drops where it is drawn in the list
                 // (`Self::pin_list_row`), which knows its place there.
-                .when(!(favorite && depth == 0), |d| {
+                .when(!(favorite && depth == 0) || (self.toggle_in_header(cx) && !crate::layout::marks::on()), |d| {
                     let place = DropPlace::folder(
                         Rc::clone(&shared),
                         Role::Tree { children: !leaf },
@@ -1455,7 +1455,7 @@ fn tree_label(label: String, space: Option<DriveSpace>) -> impl IntoElement {
                         .h_full()
                         .w(relative(space.used))
                         .rounded(theme::R_FULL)
-                        .bg(theme::usage_fill(space.used)),
+                        .bg(theme::usage_fill(space.bytes)),
                 ),
         )
 }

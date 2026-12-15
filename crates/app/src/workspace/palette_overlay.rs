@@ -24,6 +24,18 @@ impl Workspace {
             NewTabAction::GoToFolder => self.show_palette(false, window, cx),
             NewTabAction::Home => self.open_home_tab(window, cx),
             NewTabAction::CurrentFolder => self.new_tab(&NewTab, window, cx),
+            NewTabAction::CustomFolder => {
+                let folder = SettingsStore::global(cx)
+                    .read(cx)
+                    .settings
+                    .new_tab_folder
+                    .clone();
+                if let Some(path) = folder {
+                    self.open_folder_tab(path, self.tabs.len(), true, window, cx);
+                } else {
+                    self.show_palette(false, window, cx);
+                }
+            }
         }
     }
 

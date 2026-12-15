@@ -151,6 +151,93 @@ fn read_as(key: &str, state: &str) -> String {
     t!("layout.moved", name = t!(key), position = t!(state)).into_owned()
 }
 
+#[gpui::test]
+fn top_favorites_uses_three_rows_and_cancel_restores_the_layout(cx: &mut TestAppContext) {
+    let (_, _, cx) = open(cx);
+    change(cx, |s| {
+        s.favorites = Some(vec![PathBuf::from(r"C:\home\Desktop")]);
+        s.pinned = vec![PathBuf::from(HERE)];
+    });
+    let before = current(cx);
+    edit(cx);
+    click(cx, "layout-favorites-top");
+    assert!(current(cx).favorites_top);
+    assert!(drawn(cx, "top-favorites"));
+    assert!(bounds(cx, "layout-top-navigation").bottom() <= bounds(cx, "layout-pane-bar").top());
+    assert!(
+        bounds(cx, "layout-region-nav-pane").bottom() <= bounds(cx, "layout-region-actions").top()
+    );
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    assert_eq!(current(cx).favorites_top, before.favorites_top);
+    assert_eq!(current(cx).tab_layout, before.tab_layout);
+    assert_eq!(current(cx).nav_pane_bar, before.nav_pane_bar);
+    edit(cx);
+    click(cx, "layout-favorites-top");
+    click(cx, "layout-done");
+    let title = bounds(cx, "strip-new-tab");
+    let nav = bounds(cx, "pane-nav");
+    let path = bounds(cx, "path-bar");
+    let search = bounds(cx, "filter-box");
+    let favorites = bounds(cx, "top-favorites");
+    assert!(title.bottom() <= nav.top());
+    assert!(nav.right() <= path.left() && path.right() <= search.left());
+    assert!(path.bottom() <= favorites.top());
+    assert!(favorites.bottom() <= bounds(cx, "sidebar-column").top());
+    assert!(favorites.bottom() <= px(104.));
+    assert!(search.size.width <= px(267.));
+    assert!(bounds(cx, "sidebar-toggle").right() <= favorites.left());
+    assert!(bounds(cx, "sidebar Desktop").top() >= favorites.bottom());
+    assert!(!drawn(cx, "open-home"));
+    assert!(!drawn(cx, "top-favorite-1"));
+    click(cx, "sidebar-toggle");
+    assert!(current(cx).sidebar_collapsed);
+    click(cx, "sidebar-toggle");
+    assert!(!current(cx).sidebar_collapsed);
+    assert!(drawn(cx, "top-favorite-0"));
+    assert!(drawn(cx, "new-folder"));
+    cx.simulate_keystrokes("ctrl-f");
+    settle(cx);
+    assert!(drawn(cx, "path-bar") && drawn(cx, "filter-box"));
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    edit(cx);
+    click(cx, "layout-favorites-side");
+    click(cx, "layout-done");
+    assert!(!drawn(cx, "top-favorites"));
+}
+
+#[gpui::test]
+fn top_favorites_opens_the_pin_the_home_destination_and_custom_tab(cx: &mut TestAppContext) {
+    use crate::settings::NewTabAction;
+    let fs = FakeFs::new();
+    for folder in [HERE, r"C:\pin", r"C:\start", r"C:\new"] {
+        fs.insert_many(folder, 1);
+    }
+    let (ws, cx) = setup_workspace(cx, fs, HERE);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "folder", loaded(HERE));
+    cx.simulate_resize(size(px(1080.), px(700.)));
+    change(cx, |s| {
+        s.tab_layout = TabLayout::Horizontal;
+        s.tab_strip_place = TabStripPlace::TitleBar;
+        s.favorites_top = true;
+        s.favorites = Some(vec![PathBuf::from(r"C:\pin")]);
+        s.home_button_folder = Some(PathBuf::from(r"C:\start"));
+        s.new_tab = NewTabAction::CustomFolder;
+        s.new_tab_folder = Some(PathBuf::from(r"C:\new"));
+        crate::layout::put_nav_at(s, NavPlace::PaneBar);
+    });
+    click(cx, "top-favorite-0");
+    wait_until(cx, &view, "favorite", loaded(r"C:\pin"));
+    click(cx, "nav-home");
+    wait_until(cx, &view, "home folder", loaded(r"C:\start"));
+    click(cx, "strip-new-tab");
+    let other = ws.update(cx, |ws, _| ws.active_view().clone());
+    assert_ne!(view.entity_id(), other.entity_id());
+    wait_until(cx, &other, "new tab folder", loaded(r"C:\new"));
+}
+
 /// Opened from a button's "Edit layout…", the editor lies over the window as it is: the panes,
 /// the list and the bar stay drawn, its handles over the window's headings, its own bar over
 /// the pane's. Shift+Alt moves a button there as outside it, the real bar drawing it in its new

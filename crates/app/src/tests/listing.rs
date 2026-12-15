@@ -2,6 +2,14 @@
 
 use super::*;
 
+fn use_type_ahead_selection(cx: &mut VisualTestContext) {
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(|settings| settings.search_on_type = false, cx);
+        });
+    });
+}
+
 /// A permanently hung network share never blocks the UI: you can navigate elsewhere right away,
 /// and the stale request returning later doesn't overwrite the current view.
 #[gpui::test]
@@ -84,6 +92,7 @@ fn keyboard_navigation_typeahead_and_history(cx: &mut TestAppContext) {
     );
     fs.insert_dir(r"C:\root\docs", vec![file("inner.txt", 1)]);
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\root");
+    use_type_ahead_selection(cx);
     wait_until(cx, &view, "load C:\\root", loaded(r"C:\root"));
     assert_eq!(
         view.update(cx, |v, _| names(v)),
@@ -142,12 +151,82 @@ fn a_typed_letter_counts_once(cx: &mut TestAppContext) {
         ],
     );
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\once");
+    use_type_ahead_selection(cx);
     wait_until(cx, &view, "load", loaded(r"C:\once"));
     cx.simulate_keystrokes("b");
     assert_eq!(
         view.update(cx, |v, _| selected_name(v)).as_deref(),
         Some("beta.txt")
     );
+}
+
+/// Typing in a folder starts live filtering by default, with Esc returning list focus.
+#[gpui::test]
+fn typing_can_filter_the_current_folder_without_focus_shortcut(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\instant",
+        vec![
+            file("alpha.txt", 1),
+            file("beta.txt", 1),
+            file("bravo.txt", 1),
+        ],
+    );
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\instant");
+    wait_until(cx, &view, "load", loaded(r"C:\instant"));
+
+    cx.simulate_keystrokes("b");
+    view.update(cx, |v, _| {
+        assert_eq!(v.query, "b");
+        assert!(!v.query.trim().is_empty() && !v.search.mode);
+        assert_eq!(view_names(v), ["beta.txt", "bravo.txt"]);
+    });
+    cx.simulate_keystrokes("r");
+    view.update(cx, |v, _| {
+        assert_eq!(v.query, "br");
+        assert_eq!(view_names(v), ["bravo.txt"]);
+    });
+    cx.simulate_keystrokes("escape");
+    view.update(cx, |v, _| {
+        assert!(v.query.is_empty());
+        assert!(!v.search.mode);
+    });
+    click_drawn(cx, "bottom-search-history");
+    click_drawn(cx, "bottom-search-history-0");
+    assert_eq!(view.update(cx, |v, _| v.query.clone()), "br");
+    cx.simulate_keystrokes("escape");
+    click_drawn(cx, "bottom-search-history");
+    click_drawn(cx, "bottom-search-history-clear");
+    click_drawn(cx, "bottom-search-history");
+    assert!(cx.debug_bounds("bottom-search-history-0").is_none());
+}
+
+#[gpui::test]
+fn quick_filter_accepts_committed_chinese_in_the_active_pane(cx: &mut TestAppContext) {
+    use gpui::EntityInputHandler as _;
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\w",
+        vec![dir("一湖"), dir("二湖"), file("report.txt", 1)],
+    );
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\w");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "folder", loaded(r"C:\w"));
+    cx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            v.replace_and_mark_text_in_range(None, "yi", None, window, cx);
+            assert!(v.query.is_empty());
+            v.replace_text_in_range(None, "一", window, cx);
+        })
+    });
+    cx.run_until_parked();
+    cx.simulate_input("湖");
+    view.update(cx, |v, _| {
+        assert_eq!(v.query, "一湖");
+        assert_eq!(view_names(v), ["一湖"]);
+    });
+    cx.simulate_keystrokes("escape");
+    assert_eq!(view.update(cx, |v, _| view_names(v).len()), 3);
 }
 
 /// Space arriving as a character, as remote desktop tools send typed keys: outside a name being
@@ -161,6 +240,7 @@ fn a_space_typed_as_a_character_opens_quick_look(cx: &mut TestAppContext) {
         vec![file("a b.txt", 1), file("a c.txt", 1), file("notes.txt", 1)],
     );
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\remote");
+    use_type_ahead_selection(cx);
     wait_until(cx, &view, "load", loaded(r"C:\remote"));
     cx.simulate_keystrokes("down");
     let space = |cx: &mut VisualTestContext| {
@@ -204,6 +284,7 @@ fn an_input_method_selects_on_commit(cx: &mut TestAppContext) {
         ],
     );
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\ime");
+    use_type_ahead_selection(cx);
     wait_until(cx, &view, "load", loaded(r"C:\ime"));
     cx.simulate_keystrokes("down");
     assert_eq!(view.update(cx, |v, _| v.cursor), Some(0));
@@ -279,6 +360,7 @@ fn a_character_the_keys_leave_reaches_type_ahead(cx: &mut TestAppContext) {
         ],
     );
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\altgr");
+    use_type_ahead_selection(cx);
     wait_until(cx, &view, "load", loaded(r"C:\altgr"));
     cx.simulate_keystrokes("ctrl-alt-l->\u{142}");
     assert_eq!(
@@ -296,7 +378,7 @@ fn sorting_happens_in_background_and_keeps_selection(cx: &mut TestAppContext) {
     );
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\s");
     wait_until(cx, &view, "load", loaded(r"C:\s"));
-    cx.simulate_keystrokes("a");
+    cx.simulate_keystrokes("home");
     assert_eq!(
         view.update(cx, |v, _| selected_name(v)).as_deref(),
         Some("a.txt")
@@ -527,16 +609,19 @@ fn chinese_file_names_sort_without_panic(cx: &mut TestAppContext) {
     );
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\zh");
     wait_until(cx, &view, "load", loaded(r"C:\zh"));
-    assert_eq!(
-        view.update(cx, |v, _| names(v)),
-        [
-            "專案",
-            "報告_2.docx",
-            "報告_10.docx",
-            "報表_10.xlsx",
-            "照片.png"
-        ]
-    );
+    // The order of 報表 and 報告 depends on the Windows user's collation locale.
+    let mut expected = [
+        "專案",
+        "報告_2.docx",
+        "報告_10.docx",
+        "報表_10.xlsx",
+        "照片.png",
+    ];
+    #[cfg(windows)]
+    expected[1..].sort_by(|a, b| crate::platform::shell_name_order(a, b));
+    #[cfg(not(windows))]
+    expected[1..].sort_by(|a, b| arke_core::sort::natural_cmp(a, b));
+    assert_eq!(view.update(cx, |v, _| names(v)), expected);
 }
 
 #[gpui::test]
@@ -1560,6 +1645,7 @@ fn a_localized_folder_sorts_jumps_and_renames_by_its_shown_name(cx: &mut TestApp
     ini.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
     fs.set_content(r"C:\u\Documents\desktop.ini", ini);
     let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"C:\u");
+    use_type_ahead_selection(cx);
     wait_until(cx, &view, "sorted by the shown name", |v| {
         loaded(r"C:\u")(v) && names(v) == ["Documents", "Alpha", "Beta"]
     });

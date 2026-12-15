@@ -582,6 +582,10 @@ fn app_main(mut args: Args) {
             follow_takeover_setting(&store, &services, cx);
             follow_win_e_hook(&store, &services, cx);
         }
+        #[cfg(windows)]
+        if bench.is_none() && std::env::var_os("ARKE_NO_SAVE_BAR").is_none() {
+            crate::platform::start_save_bar(cx);
+        }
         // The key that brings Arke forward from any program (#293); none is set by default.
         if bench.is_none() {
             let services = services.clone();

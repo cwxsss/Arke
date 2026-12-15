@@ -255,7 +255,9 @@ impl Sidebar {
         let recycle_hidden = settings.is_hidden(SidebarSection::RecycleBin);
         let favorites_hidden = settings.is_hidden(SidebarSection::Favorites);
         // Whether the favorites draw a list of folder rows (not just tiles, or a heading folded).
-        let favorites_listed = !favorites_hidden
+        let favorites_top = settings.favorites_top;
+        let favorites_listed = !favorites_top
+            && !favorites_hidden
             && !settings.is_collapsed(SidebarSection::Favorites)
             && !settings.pinned.is_empty();
         // While the layout editor is open, a hidden section keeps its place, faded.
@@ -292,13 +294,21 @@ impl Sidebar {
                     if favorites_hidden && editing {
                         items.push(hidden_section_row(Item::Favorites));
                     }
-                    let offset = items.len();
-                    let (pins, start) = self.render_pins(current, rule || home_above, offset, cx);
-                    items.extend(pins);
-                    if let Some(start) = start {
-                        self.drop_in(SidebarSection::Favorites, &mut items, offset + start);
+                    if !favorites_top || editing {
+                        let offset = items.len();
+                        let (pins, start) =
+                            self.render_pins(current, rule || home_above, offset, cx);
+                        items.extend(pins);
+                        if let Some(start) = start {
+                            self.drop_in(SidebarSection::Favorites, &mut items, offset + start);
+                        }
+                    } else if !favorites_hidden {
+                        self.render_locations(current, &mut items, cx);
                     }
                     pins_end = Some(items.len());
+                    if !editing && !favorites_hidden {
+                        items.extend(self.render_tag_rows(cx));
+                    }
                 }
                 Item::RecycleBin => {
                     if recycle_hidden {

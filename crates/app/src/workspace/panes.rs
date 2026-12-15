@@ -198,6 +198,8 @@ impl Workspace {
                 row
             }
         });
+        let view = self.active_view().read(cx);
+        let separate = view.display.bar.favorites_top && !view.wide_header();
         div()
             .flex()
             .flex_col()
@@ -206,6 +208,9 @@ impl Workspace {
             .h_full()
             .children(title_row)
             .children(self.tab_strip_under_bar(window, cx))
+            .when(separate, |d| {
+                d.child(div().flex().flex_none().child(self.top_favorites(cx)))
+            })
             .child(self.render_pane_area(window, cx))
             .into_any_element()
     }

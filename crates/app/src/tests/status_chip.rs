@@ -84,10 +84,31 @@ fn select(cx: &mut VisualTestContext, view: &Entity<Explorer>, names: &[&str]) {
     settle(cx);
 }
 
+fn hide_quick_filter(cx: &mut VisualTestContext) {
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx)
+            .update(cx, |s, cx| s.update(|st| st.search_on_type = false, cx));
+    });
+    settle(cx);
+}
+
+#[gpui::test]
+fn quick_filter_and_count_share_one_line(cx: &mut TestAppContext) {
+    let (_ws, _view, cx) = open(cx, 1200.);
+    let field = bounds(cx, "bottom-search");
+    let row = bounds(cx, "status-row");
+    assert!(field.right() <= row.left());
+    assert!(field.top() <= row.center().y && row.center().y <= field.bottom());
+    set_row(cx, false);
+    assert!(cx.debug_bounds("status-row").is_none());
+    assert!(cx.debug_bounds("bottom-search").is_some());
+}
+
 /// "3 items" in a thin row across the bottom of the paper, under the list.
 #[gpui::test]
 fn the_row_shows_the_item_count_under_the_list(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open(cx, 1200.);
+    hide_quick_filter(cx);
     assert_eq!(row_text(cx).as_deref(), Some("3 items"));
     let row = bounds(cx, "status-row");
     let paper = bounds(cx, "paper");
@@ -304,6 +325,7 @@ fn the_preview_and_the_row_share_the_sizes_asked_for(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_setting_hides_the_row(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open(cx, 1200.);
+    hide_quick_filter(cx);
     let with_row = bounds(cx, "file-list");
     let row = bounds(cx, "status-row");
     set_row(cx, false);

@@ -30,6 +30,10 @@ impl Render for Workspace {
         self.last_viewport_width = window.viewport_size().width;
         self.sync_window_title(window, cx);
         self.publish_api_state(window, cx);
+        #[cfg(windows)]
+        if window.is_window_active() {
+            self.publish_save_locations(cx);
+        }
         self.drop_stale_menu();
         // Tooltips stay hidden under a menu and while the layout editor is open (its layer
         // takes the pointer, so a tooltip shown as it opened would never go).
@@ -199,6 +203,15 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &GoHome, window, cx| {
                 this.open_home(false, window, cx);
             }))
+            .on_action(cx.listener(|this, _: &super::OpenHomeButton, window, cx| {
+                let folder = crate::settings::SettingsStore::global(cx)
+                    .read(cx).settings.home_button_folder.clone();
+                if let Some(path) = folder {
+                    this.navigate_active(path, window, cx);
+                } else {
+                    this.open_home(false, window, cx);
+                }
+            }))
             // Back and forward on a page, as the mouse buttons there: the pane steps through its
             // history, pages included.
             .on_action(cx.listener(|this, a: &crate::explorer::GoBack, window, cx| {
@@ -359,6 +372,63 @@ impl Render for Workspace {
 /// the invisible resize border Windows counts as part of the window.
 const STATUS_REACH: f32 = 24.;
 
+#[cfg(windows)]
+impl Workspace {
+    fn publish_save_locations(&self, cx: &App) {
+        use crate::platform::{SaveCompanion, SaveLocations};
+        use crate::shell::PlaceKind;
+        let Some(SaveCompanion(bar)) = cx.try_global::<SaveCompanion>() else {
+            return;
+        };
+        let Some(store) = crate::settings::SettingsStore::try_global(cx) else {
+            return;
+        };
+        let s = &store.read(cx).settings;
+        if !s.save_bar {
+            bar.update(None);
+            return;
+        }
+        let view = self.active_view().read(cx);
+        let current = view
+            .current_path()
+            .filter(|p| p.is_absolute() && !view.on_remote())
+            .map(std::path::Path::to_path_buf);
+        let mut history = Vec::new();
+        for path in self
+            .tabs
+            .iter()
+            .flat_map(|t| &t.panes)
+            .filter_map(|p| p.view.read(cx).current_path())
+            .chain(s.recent.iter().map(|p| p.as_path()))
+        {
+            if path.is_absolute() && !history.iter().any(|p| p == path) {
+                history.push(path.to_path_buf());
+            }
+            if history.len() == 32 {
+                break;
+            }
+        }
+        let computer = view
+            .places
+            .iter()
+            .filter(|place| {
+                matches!(
+                    place.kind,
+                    PlaceKind::Folder(_) | PlaceKind::Drive { .. } | PlaceKind::Cloud
+                )
+            })
+            .map(|place| (place.label.clone(), place.path.clone()))
+            .collect();
+        bar.update(Some(SaveLocations {
+            current,
+            history,
+            computer,
+            history_label: t!("path.history").into_owned(),
+            computer_label: t!("sidebar.this_pc").into_owned(),
+        }));
+    }
+}
+
 impl Workspace {
     /// The window under its overlays: the sidebar's column and what the active tab shows (a
     /// page, or the panes), with the tabs over it when they are in the title bar.
@@ -381,11 +451,14 @@ impl Workspace {
             .flex_col()
             .child(self.sidebar.clone());
         // Settings and Recycle Bin pages replace the panes; the sidebar stays.
+        let top = self.active_view().read(cx).display.bar.favorites_top;
+        let wide_title = top && Self::tabs_in_title(cx);
+        let mut header = None;
         let content = match self.render_settings_page(window, cx) {
             Some(page) => page,
             None => match self.render_recycle_page(window, cx) {
                 Some(page) => page,
-                None => match self.render_home_page(window, cx) {
+                None => match self.render_home_page(window, cx, &mut header) {
                     Some(page) => page,
                     None => {
                         if let Some(page) = self.render_whats_new_page(window, cx) {
@@ -394,6 +467,13 @@ impl Workspace {
                             page
                         } else {
                             self.hand_start_clock(start_clock, cx);
+                            let view = self.active_view().clone();
+                            if view.read(cx).wide_header() {
+                                let favorites = self.top_favorites(cx);
+                                header = Some(view.update(cx, |e, cx| {
+                                    e.render_wide_header(favorites, window, cx)
+                                }));
+                            }
                             self.render_panes(window, cx)
                         }
                     }
@@ -402,7 +482,7 @@ impl Workspace {
         };
         // Tabs in the title bar: the window's title row (tabs, window buttons) is over whatever
         // the tab shows, which then has no title row of its own (`title_bar.rs`).
-        let content = if Self::tabs_in_title(cx) {
+        let content = if !wide_title && Self::tabs_in_title(cx) {
             div()
                 .flex()
                 .flex_col()
@@ -443,15 +523,28 @@ impl Workspace {
         } else {
             left.into_any_element()
         };
-        div()
+        let columns = div()
             .relative()
             .flex()
             .flex_1()
             .min_h_0()
             .child(left)
             .child(content)
-            .when(!gone, |d| d.children(self.render_sidebar_edge(cx)))
-            .into_any_element()
+            .when(!gone, |d| d.children(self.render_sidebar_edge(cx)));
+        if wide_title {
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .child(self.render_title_tabs(window, cx))
+                .children(header)
+                .child(columns)
+                .into_any_element()
+        } else {
+            columns.into_any_element()
+        }
     }
 
     /// The window's status bar for screen readers (#795): the active pane's status row, as one
@@ -658,7 +751,7 @@ impl Workspace {
                         .top_0()
                         .left_0()
                         .right_0()
-                        .h(tabstrip::top_edge_reach())
+                        .h(tabstrip::top_edge_reach(Self::title_height(cx)))
                         .cursor_pointer()
                         // Under the pointer the drag area behind it isn't asked: not a caption.
                         .occlude()

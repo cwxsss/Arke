@@ -31,8 +31,30 @@ fn a_shown_folder_that_is_renamed_is_followed(cx: &mut TestAppContext) {
     wait_until(cx, &view, "x", loaded(r"C:\a\x"));
 
     fs.insert_dir(r"C:\a\y", vec![file("old.txt", 1)]);
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(
+                |s| {
+                    crate::settings::add_to_path(
+                        &mut s.path_tags,
+                        Path::new(r"C:\a\x\old.txt"),
+                        "green",
+                    );
+                    s.home_button_folder = Some(r"C:\a\x".into());
+                    s.new_tab_folder = Some(r"C:\a\x".into());
+                },
+                cx,
+            );
+        })
+    });
     rename(cx, r"C:\a\x", r"C:\a\y");
     wait_until(cx, &view, "y", loaded(r"C:\a\y"));
+    cx.update(|_, cx| {
+        let s = &crate::settings::SettingsStore::global(cx).read(cx).settings;
+        assert_eq!(s.path_tags[0].path, Path::new(r"C:\a\y\old.txt"));
+        assert_eq!(s.new_tab_folder.as_deref(), Some(Path::new(r"C:\a\y")));
+        assert_eq!(s.home_button_folder, s.new_tab_folder);
+    });
     view.update(cx, |v, _| {
         assert_eq!(v.display_path(), Some(Path::new(r"C:\a\y")));
         assert_eq!(v.error, None, "no error for the old name");

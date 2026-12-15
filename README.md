@@ -6,7 +6,7 @@
 GPU-rendered, written in Rust, one small exe.</p>
 
 <p align="center">
-  <a href="https://github.com/Koimsurai/Arke/releases"><img src="https://img.shields.io/github/v/release/Koimsurai/Arke?label=version&color=c2410c" alt="Latest release"></a>
+  <a href="https://github.com/cwxsss/Arke/releases"><img src="https://img.shields.io/github/v/release/cwxsss/Arke?label=version&color=c2410c" alt="Latest release"></a>
   <a href="https://github.com/Koimsurai/Arke/stargazers"><img src="https://img.shields.io/github/stars/Koimsurai/Arke?style=flat&label=stars&color=c2410c" alt="GitHub stars"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-c2410c" alt="Windows 10 and 11">
   <a href="#linux-preview"><img src="https://img.shields.io/badge/Linux-beta-c2410c" alt="Linux beta"></a>
@@ -29,19 +29,19 @@ GPU-rendered, written in Rust, one small exe.</p>
 
 ### Download
 
-| | x64 | ARM64 |
+| | x64 · cwxsss/Arke | ARM64 · upstream |
 | --- | --- | --- |
-| **Installer** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
-| **Portable** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
+| **Installer** | [arke-setup.exe](https://github.com/cwxsss/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
+| **Portable** | [arke.exe](https://github.com/cwxsss/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
 
 Not sure which one? Most PCs are x64.
 
-[All releases](https://github.com/Koimsurai/Arke/releases) · [Scoop](#install) · [Linux preview](#linux-preview)
+[All releases](https://github.com/cwxsss/Arke/releases) · [Scoop](#install) · [Linux preview](#linux-preview)
 
 </div>
 
 > [!IMPORTANT]
-> Arke is published only here on [GitHub Releases](https://github.com/Koimsurai/Arke/releases) and through the [Scoop bucket](https://github.com/Koimsurai/scoop-bucket), with a mirror on [SourceForge](https://sourceforge.net/projects/arke/). Other download sites aren't run by me, and their files don't match the official releases; `arke-explorer.com` and `github.com/arke-file-explorer` [serve malware](https://github.com/Koimsurai/Arke/issues/1034). Every release lists SHA-256 checksums to check against, and Arke never asks for administrator rights when it first starts.
+> This repository publishes an independent Windows x64 build of [Koimsurai/Arke](https://github.com/Koimsurai/Arke). See the [release notes](https://github.com/cwxsss/Arke/releases/latest). Install manually once if upgrading from an earlier test build. ARM64, Scoop and Linux downloads are upstream builds.
 
 <table align="center">
   <tr>

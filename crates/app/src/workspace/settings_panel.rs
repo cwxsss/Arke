@@ -57,6 +57,7 @@ mod shortcuts;
 mod sorting;
 mod startup;
 mod tabs_sidebar;
+mod tags;
 mod tiles;
 
 use registry::{PAGES, PageDef};
@@ -196,6 +197,8 @@ pub(crate) struct SettingsPanel {
     preview_input: Entity<TextInput>,
     /// The message the external preview program is sent when the selection changes.
     switch_input: Entity<TextInput>,
+    /// Editable names for the label manager.
+    tag_inputs: std::collections::HashMap<String, tags::TagFields>,
     /// Keyboard shortcuts: search and the key being recorded.
     shortcuts: shortcuts::Page,
     backup: Option<backup::BackupNote>,
@@ -829,12 +832,16 @@ impl SettingsPanel {
                 this.on_command_input(input, event, |s| &mut s.external_preview_switch, window, cx);
             },
         ));
-        // The settings change from anywhere (the swatches, an image's context menu, another
-        // window): the boxes follow and the page redraws.
+        let tag_inputs = settings
+            .tag_definitions
+            .iter()
+            .map(|tag| (tag.id.clone(), tags::TagFields::new(tag, window, cx)))
+            .collect();
         let store = SettingsStore::global(cx);
         subscriptions.push(cx.observe_in(&store, window, |this, _, window, cx| {
             this.sync_accent_input(window, cx);
             this.sync_text_boxes(window, cx);
+            this.sync_tag_inputs(window, cx);
             this.sync_exclude_box(window, cx);
             cx.notify();
         }));
@@ -904,6 +911,7 @@ impl SettingsPanel {
             copy_input,
             preview_input,
             switch_input,
+            tag_inputs,
             shortcuts,
             backup: None,
             dropdown: None,

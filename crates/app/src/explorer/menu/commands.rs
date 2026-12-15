@@ -250,6 +250,48 @@ impl Explorer {
                     }
                 }
             }
+            C::SetTag(ix) => {
+                let tag = SettingsStore::global(cx)
+                    .read(cx)
+                    .settings
+                    .tag_definitions
+                    .get(ix)
+                    .map(|tag| tag.id.clone());
+                if let Some(tag) = tag {
+                    let all_have = targets.iter().all(|(path, _)| {
+                        SettingsStore::global(cx)
+                            .read(cx)
+                            .settings
+                            .path_tags
+                            .iter()
+                            .find(|assignment| assignment.path == *path)
+                            .is_some_and(|assignment| assignment.tags.iter().any(|id| id == &tag))
+                    });
+                    SettingsStore::global(cx).update(cx, |store, cx| {
+                        store.update(
+                            |settings| {
+                                for (path, _) in &targets {
+                                    if all_have {
+                                        crate::settings::remove_from_path(
+                                            &mut settings.path_tags,
+                                            path,
+                                            &tag,
+                                        );
+                                    } else {
+                                        crate::settings::add_to_path(
+                                            &mut settings.path_tags,
+                                            path,
+                                            &tag,
+                                        );
+                                    }
+                                }
+                            },
+                            cx,
+                        );
+                    });
+                    cx.notify();
+                }
+            }
             C::AddToShelf => self.add_paths_to_shelf(targets.clone(), cx),
             C::OpenFileLocation => {
                 if let Some((path, false)) = targets.first().cloned() {

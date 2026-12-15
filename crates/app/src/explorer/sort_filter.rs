@@ -381,6 +381,71 @@ impl Explorer {
         }
     }
 
+    pub(super) fn quick_filter_enabled(&self, cx: &gpui::App) -> bool {
+        self.model.is_some()
+            && !self.search.mode
+            && !self.confirm_dialog.is_open()
+            && SettingsStore::try_global(cx).is_some_and(|s| s.read(cx).settings.search_on_type)
+    }
+
+    pub(super) fn begin_quick_filter(
+        &mut self,
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.quick_input
+            .update(cx, |input, cx| input.set_text(text.clone(), cx));
+        window.focus(&self.quick_input.focus_handle(cx), cx);
+        self.apply_quick_filter(text, cx);
+    }
+
+    fn apply_quick_filter(&mut self, text: String, cx: &mut Context<Self>) {
+        self.filter_history_open = false;
+        self.set_scope(scope::Scope::Here, cx);
+        self.filter_terms.clear();
+        self.panel.strip_open = false;
+        self.query = text;
+        self.filter_input
+            .update(cx, |input, cx| input.set_text(self.query.clone(), cx));
+        self.on_query_changed(cx);
+    }
+
+    pub(super) fn remember_quick_filter(&mut self, cx: &gpui::App) {
+        let value = self.quick_input.read(cx).text().trim();
+        if value.is_empty()
+            || !SettingsStore::try_global(cx).is_some_and(|s| s.read(cx).settings.search_history)
+        {
+            return;
+        }
+        self.filter_history.retain(|item| item != value);
+        self.filter_history.insert(0, value.to_owned());
+        self.filter_history.truncate(12);
+    }
+
+    pub(super) fn on_quick_filter(
+        &mut self,
+        input: &Entity<TextInput>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            InputEvent::Changed => self.apply_quick_filter(input.read(cx).committed_text(), cx),
+            InputEvent::Cancel => {
+                self.reset_filter(cx);
+                window.focus(&self.list_focus, cx);
+                cx.notify();
+            }
+            InputEvent::Confirm => {
+                self.remember_quick_filter(cx);
+                if !self.query.is_empty() {
+                    self.on_filter_event(input, event, window, cx);
+                }
+            }
+        }
+    }
+
     pub(super) fn on_filter_event(
         &mut self,
         _: &Entity<TextInput>,
@@ -436,7 +501,7 @@ impl Explorer {
             InputEvent::Cancel => {
                 // The search box in the path box (tabs in the title bar): Esc empties it first and
                 // keeps it, as a query keeps it there; Esc in the empty box brings the path back.
-                if self.display.search_in_path && self.search_held() {
+                if self.combined_search() && self.search_held() {
                     self.reset_filter(cx);
                     cx.notify();
                     return;
@@ -449,6 +514,12 @@ impl Explorer {
     }
 
     pub(super) fn on_query_changed(&mut self, cx: &mut Context<Self>) {
+        if self.quick_input.read(cx).text() != self.query
+            && !self.quick_input.read(cx).text().is_empty()
+        {
+            self.quick_input
+                .update(cx, |input, cx| input.set_text("", cx));
+        }
         // The first character: the scope chosen with the box empty starts searching (#795).
         if let Some(scope) = self.search.waiting
             && !self.nothing_to_search()
@@ -470,6 +541,10 @@ impl Explorer {
 
     /// Clears the filter text and leaves search mode.
     pub(super) fn reset_filter(&mut self, cx: &mut Context<Self>) {
+        self.remember_quick_filter(cx);
+        self.filter_history_open = false;
+        self.quick_input
+            .update(cx, |input, cx| input.set_text("", cx));
         if !self.query.is_empty() {
             self.filter_input
                 .update(cx, |input, cx| input.set_text("", cx));
@@ -490,6 +565,9 @@ impl Explorer {
     /// changes.
     pub(super) fn refresh_placeholders(&mut self, locale: &str, cx: &mut Context<Self>) {
         let filter = self.filter_placeholder(locale, false);
+        self.quick_input.update(cx, |input, cx| {
+            input.set_placeholder(t!("filter.quick", locale = locale).to_string(), cx);
+        });
         // The next frame fits it to the box's width again.
         self.reset_placeholder_fit();
         let path = t!("path.placeholder", locale = locale).to_string();

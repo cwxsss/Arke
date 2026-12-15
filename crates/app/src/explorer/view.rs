@@ -269,6 +269,7 @@ impl Explorer {
         self.sync_video(window, cx);
         self.sync_parent_column();
         self.sync_link_targets();
+        self.sync_date_refresh(cx);
         self.sync_dimensions(cx);
         self.sync_folder_sizes(cx);
         self.sync_status_total();
@@ -331,7 +332,7 @@ impl Render for Explorer {
                     // Split view: the active side's paper is faintly tinted too, under its rows,
                     // beside its accent edge (D779).
                     .children((self.pane.split && self.pane.active).then(active_tint))
-                    .child(self.render_pane_bar(window, cx))
+                    .when(!self.wide_header(), |d| d.child(self.render_pane_bar(window, cx)))
                     .child(
                         div()
                             .flex()
@@ -357,7 +358,12 @@ impl Render for Explorer {
                                     // The status row under the list (`status_chip.rs`, #528):
                                     // the preview pane beside it runs to the paper's bottom,
                                     // its divider and details with it.
-                                    .children(self.render_status_row(cx)),
+                                    .child(
+                                        div().flex().flex_none().items_center()
+                                            .when(self.quick_filter_enabled(cx), |d|
+                                                d.child(self.render_bottom_search(window, cx)))
+                                            .child(div().flex_1().min_w_0().children(self.render_status_row(cx)))
+                                    ),
                             )
                             .children(self.render_preview_appearing(window, cx)),
                     )

@@ -297,7 +297,8 @@ fn card_bg(selected: bool) -> gpui::Rgba {
 }
 
 /// A drive's usage bar, `used` being the fraction in use.
-fn usage_bar(used: f32) -> gpui::Div {
+fn usage_bar((free, total): (u64, u64)) -> gpui::Div {
+    let used = total.saturating_sub(free) as f32 / total.max(1) as f32;
     div()
         .h(usage_h())
         .w_full()
@@ -308,7 +309,7 @@ fn usage_bar(used: f32) -> gpui::Div {
                 .h_full()
                 .w(gpui::relative(used.clamp(0., 1.)))
                 .rounded(theme::R_FULL)
-                .bg(theme::usage_fill(used)),
+                .bg(theme::usage_fill((free, total))),
         )
 }
 
@@ -1312,13 +1313,6 @@ impl HomePage {
                 .into_owned()
             })
             .or(detail);
-        let used = space.map(|(free, total)| {
-            if total == 0 {
-                0.
-            } else {
-                1. - free as f32 / total as f32
-            }
-        });
         // A locked BitLocker drive wears a lock (#623).
         let visual = match (&menu_path, icon) {
             (Some(root), Icon::Drive) => {
@@ -1352,7 +1346,7 @@ impl HomePage {
                     .flex_col()
                     .gap(theme::s_4())
                     .child(card_label(label))
-                    .children(used.map(usage_bar))
+                    .children(space.map(usage_bar))
                     .children(detail.map(|d| {
                         div()
                             .truncate()

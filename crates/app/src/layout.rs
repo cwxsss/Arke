@@ -575,7 +575,6 @@ pub(crate) fn move_nav(
 }
 
 /// Puts the whole navigation group at `place`, in its order there (tests).
-#[cfg(test)]
 pub(crate) fn put_nav_at(s: &mut Settings, place: NavPlace) {
     let all: Vec<Item> = nav_order(NavPlace::SidebarTop, s)
         .into_iter()
@@ -804,6 +803,8 @@ fn save(s: &Settings, area: Area) -> Saved {
 pub(crate) struct Snapshot {
     areas: [Saved; 3],
     strip: TabStripPlace,
+    tabs: crate::settings::TabLayout,
+    favorites_top: bool,
 }
 
 impl Snapshot {
@@ -812,6 +813,8 @@ impl Snapshot {
         Self {
             areas: [Area::Nav, Area::PaneBar, Area::Sidebar].map(|area| save(s, area)),
             strip: s.tab_strip_place,
+            tabs: s.tab_layout,
+            favorites_top: s.favorites_top,
         }
     }
 
@@ -821,6 +824,8 @@ impl Snapshot {
             saved.restore(s);
         }
         s.tab_strip_place = self.strip;
+        s.tab_layout = self.tabs;
+        s.favorites_top = self.favorites_top;
     }
 }
 
@@ -842,6 +847,7 @@ pub(crate) fn is_all_builtin(s: &Settings) -> bool {
 /// (`Explorer::on_settings_changed`), not on every frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Bar {
+    pub(crate) favorites_top: bool,
     /// The actions in their order.
     pub(crate) actions: Vec<Item>,
     /// The view tools in their order.
@@ -861,6 +867,7 @@ impl Bar {
     pub(crate) fn of(s: &Settings) -> Self {
         Self {
             actions: order(Region::PaneActions, s),
+            favorites_top: s.favorites_top,
             tools: order(Region::PaneTools, s),
             hidden: Item::ALL
                 .into_iter()

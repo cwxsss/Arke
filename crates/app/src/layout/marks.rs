@@ -29,6 +29,8 @@ pub(crate) enum Mark {
     SidebarPlaces,
     /// The active pane's bar: a place of the navigation group.
     PaneBar,
+    /// A separate navigation row above the favorites and commands.
+    TopNavigation,
     /// The other pane's bar, in a split tab: the editor draws the same bar there, following.
     OtherPaneBar,
     /// A button on the editor's own bar: where its label shows while the pointer is on it.

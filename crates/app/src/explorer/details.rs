@@ -19,7 +19,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use arke_core::{Entry, Gen, SearchColumn};
 use gpui::{
@@ -35,6 +35,9 @@ use crate::prefs::Col;
 use crate::splitter::{DragEnd, Look, Splitter};
 use crate::theme::{self, UiFont as _};
 use crate::workspace::TooltipBelowExt as _;
+
+mod date_badge;
+use date_badge::ColumnDate;
 
 /// What the Link target column knows about one link.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,6 +69,8 @@ pub(super) struct DetailsView {
     link_targets: LinkTargets,
     /// Dates as their columns show them (see [`DateTexts`]); drawing reads them through `&self`.
     dates: RefCell<DateTexts>,
+    /// One wakeup per pane, only while it displays date columns.
+    date_refresh: Option<gpui::Task<()>>,
 }
 
 impl DetailsView {
@@ -75,6 +80,7 @@ impl DetailsView {
             drag: None,
             link_targets: LinkTargets::default(),
             dates: RefCell::default(),
+            date_refresh: None,
         }
     }
 
@@ -122,6 +128,12 @@ impl Explorer {
 
     /// `col`'s width here: the folder's own (#732), or the app-wide one.
     pub(super) fn col_width(&self, col: Col) -> Pixels {
+        // Search always uses the full timestamp, even with short dates in Details.
+        if self.search.mode && col == Col::Modified {
+            return self
+                .col_user_width(col)
+                .unwrap_or_else(|| crate::prefs::date_column_width(true));
+        }
         self.folder_columns()
             .map_or_else(|| crate::prefs::width(col), |own| own.width(col))
     }
@@ -167,7 +179,7 @@ impl Explorer {
         let others: Vec<Pixels> = if self.search.mode {
             vec![
                 crate::prefs::width(Col::Location),
-                crate::prefs::modified_width(),
+                self.col_width(Col::Modified),
                 crate::prefs::size_width(),
             ]
         } else if self.view_mode == ViewMode::Details {
@@ -272,7 +284,7 @@ impl Explorer {
                         t!("col.modified").into_owned(),
                         cx,
                     )
-                    .w(crate::prefs::modified_width())
+                    .w(self.col_width(Col::Modified))
                     .flex_none(),
                     Col::Modified,
                     cx,
@@ -646,6 +658,64 @@ impl Explorer {
             .text(time, full, self.services.shell.as_ref())
     }
 
+    pub(super) fn sync_date_refresh(&mut self, cx: &mut Context<Self>) {
+        if !self.search.mode
+            && (self.view_mode != ViewMode::Details
+                || !(self.col_shown(Col::Modified) || self.col_shown(Col::Created)))
+        {
+            self.details.date_refresh = None;
+            return;
+        }
+        if self.details.date_refresh.is_some() {
+            return;
+        }
+        let elapsed = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default();
+        let wait = Duration::from_secs((elapsed.as_secs() / 60 + 1) * 60) - elapsed;
+        self.details.date_refresh = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(wait).await;
+            let _ = this.update(cx, |this, cx| {
+                if let Some(timer) = this.details.date_refresh.take() {
+                    timer.detach();
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    fn column_date(&self, entry: &Entry, col: Col) -> Option<ColumnDate> {
+        let time = match col {
+            Col::Modified => entry.modified?,
+            Col::Created => entry.created?,
+            _ => return None,
+        };
+        let full = self.search.mode || crate::prefs::full_dates();
+        let mut dates = self.details.dates.borrow_mut();
+        let shell = self.services.shell.as_ref();
+        let text = dates.text(time, full, shell);
+        if text.is_empty() {
+            return None;
+        }
+        let today = *dates
+            .today
+            .get_or_insert_with(|| super::groups::day_buckets(shell));
+        Some(
+            dates
+                .columns
+                .entry((time, full))
+                .or_insert_with(|| ColumnDate::new(text, full, time, SystemTime::now(), today))
+                .clone(),
+        )
+    }
+
+    pub(super) fn file_date_cell(&self, entry: &Entry, col: Col, width: Pixels) -> gpui::Div {
+        match self.column_date(entry, col) {
+            Some(date) => date.render(col, width),
+            None => date_cell(SharedString::default(), width),
+        }
+    }
+
     /// Widths of `col`'s cells in the Details rows on screen, measured with `text_w`.
     fn detail_cell_widths(
         &self,
@@ -686,17 +756,9 @@ impl Explorer {
     ) -> Pixels {
         match col {
             Col::Name => text_w(&self.shown_name_of(entry), theme::fs_14()),
-            Col::Modified | Col::Created => {
-                let time = if col == Col::Modified {
-                    entry.modified
-                } else {
-                    entry.created
-                };
-                text_w(
-                    &self.date_text(time, crate::prefs::full_dates()),
-                    theme::fs_12(),
-                )
-            }
+            Col::Modified | Col::Created => self
+                .column_date(entry, col)
+                .map_or(px(0.), |date| date.width(text_w)),
             Col::Size => {
                 let text = super::view::cells::size_text(entry, self.folder_size(&entry.name)).0;
                 text_w(&text, theme::fs_14())
@@ -737,7 +799,7 @@ impl Explorer {
             let entry = &hit.entry;
             widths.push(match col {
                 Col::Name => self.name_lead(None) + text_w(&entry.name, theme::fs_14()),
-                Col::Modified => text_w(&self.date_text(entry.modified, true), theme::fs_12()),
+                Col::Modified => self.cell_text_width(col, entry, text_w),
                 Col::Location => text_w(
                     &super::view::cells::hit_location(base.as_deref(), hit),
                     theme::fs_12(),
@@ -778,13 +840,7 @@ impl Explorer {
                 let width = self.col_width(col);
                 match col {
                     Col::Modified | Col::Created => {
-                        let time = if col == Col::Modified {
-                            entry.modified
-                        } else {
-                            entry.created
-                        };
-                        let text = self.date_text(time, crate::prefs::full_dates());
-                        date_cell(text, width).into_any_element()
+                        self.file_date_cell(entry, col, width).into_any_element()
                     }
                     Col::Size => {
                         size_cell(entry, self.folder_size(&entry.name), width).into_any_element()
@@ -976,6 +1032,8 @@ pub(super) struct DateTexts {
     made: Option<(u64, String)>,
     /// By time, and whether it is the full form.
     texts: HashMap<(SystemTime, bool), SharedString>,
+    today: Option<super::groups::Today>,
+    columns: HashMap<(SystemTime, bool), ColumnDate>,
 }
 
 impl DateTexts {
@@ -999,6 +1057,8 @@ impl DateTexts {
         };
         if !fresh {
             self.texts.clear();
+            self.columns.clear();
+            self.today = None;
             self.made = Some((minute, rust_i18n::locale().to_string()));
         }
         if let Some(text) = self.texts.get(&(time, full)) {
@@ -1006,6 +1066,7 @@ impl DateTexts {
         }
         if self.texts.len() >= Self::MAX {
             self.texts.clear();
+            self.columns.clear();
         }
         let text = SharedString::from(if full {
             shell.format_time(time)

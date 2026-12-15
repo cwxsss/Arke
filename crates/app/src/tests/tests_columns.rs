@@ -506,6 +506,39 @@ fn drawn(cx: &mut VisualTestContext, selector: &'static str) -> gpui::Bounds<Pix
         .unwrap_or_else(|| panic!("{selector} is not drawn"))
 }
 
+#[gpui::test]
+fn date_badges_align_in_both_columns(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    let mut item = file("report.txt", 1);
+    item.modified = Some(SystemTime::now() - Duration::from_secs(120));
+    item.created = Some(SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000));
+    fs.insert_dir(r"C:\dates", vec![item]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\dates");
+    wait_until(cx, &view, "load", loaded(r"C:\dates"));
+    cx.simulate_resize(gpui::size(px(1500.), px(800.)));
+    change_settings(cx, |settings| {
+        settings.show_created = true;
+        settings.show_modified = true;
+        settings.full_dates = true;
+    });
+    view.update(cx, |_, cx| cx.notify());
+    cx.run_until_parked();
+    for (col, selector) in [
+        (Col::Modified, "date-badge-modified"),
+        (Col::Created, "date-badge-created"),
+    ] {
+        let badge = drawn(cx, selector);
+        let (_, left, width) = columns(&view, cx).into_iter().find(|c| c.0 == col).unwrap();
+        assert!(badge.left() >= left && badge.right() < left + width);
+        let expected = left + crate::prefs::date_lead() - crate::theme::s_6();
+        assert!(
+            f32::from(badge.right() - expected).abs() < 1.,
+            "{badge:?} {expected:?}"
+        );
+        assert!(badge.size.height <= crate::theme::h_row_compact());
+    }
+}
+
 /// Drags the preview pane's edge (its left border) by `dx`.
 fn drag_preview_edge(cx: &mut VisualTestContext, dx: Pixels) {
     let pane = drawn(cx, "preview-pane");

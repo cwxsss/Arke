@@ -150,12 +150,14 @@ fn a_long_location_keeps_its_start_and_its_last_folder(cx: &mut TestAppContext) 
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_narrow_date_column_clips_its_date(cx: &mut TestAppContext) {
     let (view, cx) = search(cx, deep_fs(), "plan", 1);
+    assert!(cx.debug_bounds("date-badge-modified").is_some());
     let narrow = px(56.);
     cx.update(|_, cx| crate::prefs::set_width(Col::Modified, Some(narrow), cx));
     view.update(cx, |_, cx| cx.notify());
     cx.run_until_parked();
 
     let cell = cx.debug_bounds(DATE_CELL).expect("the row's date is drawn");
+    assert!(cx.debug_bounds("date-badge-modified").is_none());
     assert!(near(cell.size.width, narrow), "{cell:?}");
     let header = cx.debug_bounds("search-header-modified").expect("drawn");
     assert!(near(header.size.width, narrow), "{header:?}");

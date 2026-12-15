@@ -2,6 +2,37 @@
 
 use super::*;
 
+#[gpui::test]
+fn new_name_format_dropdown_selects_and_resets(cx: &mut TestAppContext) {
+    use crate::settings::NewNameFormat;
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\names", vec![]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\names");
+    cx.simulate_resize(gpui::size(gpui::px(1000.), gpui::px(800.)));
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    cx.run_until_parked();
+    settings_category(cx, &t!("settings.page_browsing"));
+    click_drawn(cx, "new-name-format");
+    let cursor = |cx: &mut VisualTestContext| {
+        read_settings(&ws, cx, |p, _| p.dropdown_cursor_for_test()).flatten()
+    };
+    assert_eq!(cursor(cx), Some((0, false)));
+    cx.simulate_keystrokes("down enter");
+    assert_eq!(settings(cx).new_name_format, NewNameFormat::IsoDatePrefix);
+    click_drawn(cx, "new-name-format");
+    assert_eq!(cursor(cx), Some((1, false)));
+    let popup = cx.update(|_, cx| crate::popup::open_popups(cx)[0].into());
+    let mut menu = VisualTestContext::from_window(popup, &cx.cx);
+    click_drawn(&mut menu, "new-name-format-9");
+    cx.run_until_parked();
+    assert_eq!(
+        settings(cx).new_name_format,
+        NewNameFormat::ShortDateTimeSuffix
+    );
+    click_drawn(cx, "reset new-name-format");
+    assert_eq!(settings(cx).new_name_format, NewNameFormat::Plain);
+}
+
 /// Accent hex field: shows the current color, applies only complete codes, and follows changes
 /// made elsewhere. The actual color is process-wide and other tests run concurrently, so only the
 /// setting is checked here; conversion is tested in theme.
@@ -282,7 +313,8 @@ fn the_wheel_over_dimmed_settings_scrolls_the_page(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (ws, cx) = setup_workspace(cx, fs, r"C:\o");
-    cx.simulate_resize(gpui::size(px(1200.), px(500.)));
+    // Leave the disabled indexing switches in view below the search preferences.
+    cx.simulate_resize(gpui::size(px(1200.), px(660.)));
     cx.dispatch_action(crate::workspace::OpenSettings);
     cx.run_until_parked();
     settings_category(cx, &t!("settings.search"));

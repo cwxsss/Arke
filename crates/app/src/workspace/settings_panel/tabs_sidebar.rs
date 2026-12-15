@@ -10,7 +10,7 @@ use std::borrow::Cow;
 use gpui::{AnyElement, Context};
 use rust_i18n::t;
 
-use super::rows::{card, choice, switch};
+use super::rows::{card, choice, choice_with, set, switch, text_button};
 use super::{Page, SettingsPanel};
 use crate::assets::Icon;
 use crate::settings::{LastTabAction, NewTabAction, TabLayout};
@@ -50,24 +50,79 @@ pub(super) fn one_tab_per_folder(p: &Page<'_>, _: &mut Context<SettingsPanel>) -
 }
 
 /// What Ctrl+T does (#90).
-pub(super) fn new_tab_options() -> [(NewTabAction, Cow<'static, str>); 3] {
+pub(super) fn new_tab_options() -> [(NewTabAction, Cow<'static, str>); 4] {
     [
         (NewTabAction::GoToFolder, t!("settings.new_tab_box")),
         (NewTabAction::Home, t!("settings.new_tab_home")),
         (NewTabAction::CurrentFolder, t!("settings.new_tab_here")),
+        (NewTabAction::CustomFolder, t!("settings.choose_folder")),
     ]
+}
+
+fn choose_folder(
+    cx: &mut gpui::App,
+    apply: fn(&mut crate::settings::Settings, std::path::PathBuf),
+) {
+    let prompt = cx.prompt_for_paths(gpui::PathPromptOptions {
+        files: false,
+        directories: true,
+        multiple: false,
+        prompt: None,
+    });
+    cx.spawn(async move |cx| {
+        if let Ok(Ok(Some(mut paths))) = prompt.await
+            && let Some(path) = paths.pop()
+        {
+            cx.update(|cx| set(cx, |s| apply(s, path)));
+        }
+    })
+    .detach();
+}
+
+pub(super) fn home_destination(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::KfHome,
+        t!("settings.home_button"),
+        Some(p.s.home_button_folder.as_ref().map_or_else(
+            || t!("home.title"),
+            |path| Cow::Owned(path.display().to_string()),
+        )),
+        text_button(
+            "home-button-folder",
+            t!("settings.choose_folder"),
+            |_, _, cx| {
+                choose_folder(cx, |s, path| s.home_button_folder = Some(path));
+            },
+        ),
+    )
 }
 
 pub(super) fn new_tab(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     card(
         Icon::TabNew,
         t!("settings.new_tab"),
-        None,
-        choice(
+        p.s.new_tab_folder
+            .as_ref()
+            .filter(|_| p.s.new_tab == NewTabAction::CustomFolder)
+            .map(|path| Cow::Owned(path.display().to_string())),
+        choice_with(
             "new-tab",
             &new_tab_options(),
             p.s.new_tab,
-            |st, v| st.new_tab = v,
+            |value, cx| {
+                if value == NewTabAction::CustomFolder {
+                    choose_folder(cx, |s, path| {
+                        s.new_tab = NewTabAction::CustomFolder;
+                        s.new_tab_folder = Some(path);
+                    });
+                } else {
+                    set(cx, |s| {
+                        s.new_tab = value;
+                        s.new_tab_folder = None;
+                    });
+                }
+            },
+            None,
             p.ui,
         ),
     )

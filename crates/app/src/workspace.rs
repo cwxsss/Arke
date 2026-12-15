@@ -123,6 +123,7 @@ actions!(
         ToggleSidebar,
         /// The welcome page (`workspace/welcome.rs`), again, in a tab of its own.
         OpenSetupGuide,
+        OpenHomeButton,
         /// Shows Home in this tab (#878; no key by default, as in File Explorer).
         GoHome
     ]

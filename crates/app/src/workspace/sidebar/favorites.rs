@@ -21,7 +21,7 @@ use crate::assets::Icon;
 use crate::explorer::drop_policy::{Role, Target as DropTarget};
 use crate::explorer::{Added, DropPlace, Edges, Look, TakesDrops as _};
 use crate::settings::{PinSlot, SettingsStore, SidebarSection};
-use crate::shell::Place;
+use crate::shell::{KnownFolder, Place, PlaceKind};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 use crate::workspace::pindrop::{self, PinArea, PinDrops as _};
@@ -173,6 +173,59 @@ impl Sidebar {
     }
 
     /// The favorites shown as tiles: the user's list, or six common folders by default.
+    pub(in crate::workspace) fn toggle_in_header(&self, cx: &App) -> bool {
+        (!self.props.page_shown() || self.props.home_open)
+            && SettingsStore::try_global(cx).is_some_and(|s| s.read(cx).settings.favorites_top)
+    }
+
+    pub(in crate::workspace) fn locations(&self, cx: &App) -> Vec<(PathBuf, String, Icon)> {
+        let Some(store) = SettingsStore::try_global(cx) else {
+            return Vec::new();
+        };
+        header_entries(&store.read(cx).settings, self.places(cx), true)
+    }
+
+    pub(super) fn render_locations(
+        &self,
+        current: Option<&Path>,
+        items: &mut Vec<AnyElement>,
+        cx: &mut Context<Self>,
+    ) {
+        let entries = self.locations(cx);
+        let collapsed = self.favorite_rename.is_none()
+            && SettingsStore::global(cx)
+                .read(cx)
+                .settings
+                .is_collapsed(SidebarSection::Favorites);
+        self.tile_rows.set(0);
+        self.grid_height.set(None);
+        self.fav_here
+            .set(!collapsed && entries.iter().any(|(p, ..)| Some(p.as_path()) == current));
+        if entries.is_empty() {
+            return;
+        }
+        items.push(
+            self.section_header(SidebarSection::Favorites, collapsed, Vec::new(), cx)
+                .into_any_element(),
+        );
+        if !collapsed {
+            for (path, label, icon) in entries {
+                self.render_tree(
+                    &path,
+                    label,
+                    None,
+                    TreeIcon::Place(icon),
+                    0,
+                    None,
+                    current,
+                    true,
+                    items,
+                    cx,
+                );
+            }
+        }
+    }
+
     pub(in crate::workspace) fn favorites(&self, cx: &App) -> Vec<(PathBuf, String, Icon)> {
         // Read only: the settings exist by the time the sidebar draws (memory-only in tests).
         let store = SettingsStore::try_global(cx);
@@ -630,6 +683,28 @@ fn tiles_of(
 }
 
 /// The favorites `paths` with the names and icons they show.
+fn is_location(places: &[Place], path: &Path) -> bool {
+    places.iter().any(|p| {
+        matches!(
+            p.kind,
+            PlaceKind::Folder(
+                KnownFolder::Desktop | KnownFolder::Documents | KnownFolder::Downloads
+            )
+        ) && arke_core::path::same(path, &p.path)
+    })
+}
+
+fn header_entries(
+    settings: &crate::settings::Settings,
+    places: &[Place],
+    locations: bool,
+) -> Vec<(PathBuf, String, Icon)> {
+    let mut paths = settings.tiles(places);
+    paths.extend(settings.pinned.iter().cloned());
+    paths.retain(|path| is_location(places, path) == locations);
+    named(settings, places, paths)
+}
+
 fn named(
     settings: &crate::settings::Settings,
     places: &[Place],
@@ -657,6 +732,106 @@ fn named(
 }
 
 impl Workspace {
+    /// Tiles and pinned rows share one strip, with the sidebar's own menus and rename field.
+    pub(in crate::workspace) fn top_favorites(&self, cx: &mut Context<Self>) -> AnyElement {
+        use crate::workspace::TooltipBelowExt as _;
+        let settings = &SettingsStore::global(cx).read(cx).settings;
+        let places = &self.active_view().read(cx).places;
+        let entries = header_entries(settings, places, false);
+        let current = self.sidebar.read(cx).here(cx);
+        let buttons = entries
+            .into_iter()
+            .enumerate()
+            .map(|(ix, (path, label, icon))| {
+                let icon = if settings.is_favorite_file(&path) {
+                    Icon::PageLine
+                } else {
+                    icon
+                };
+                let middle = path.clone();
+                let menu = path.clone();
+                let edit = self.sidebar.read(cx).favorite_rename_box(&path);
+                let selected = current.as_ref() == Some(&path);
+                let item = div()
+                    .id(("top-favorite", ix))
+                    .debug_selector(move || format!("top-favorite-{ix}"))
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(theme::s_6())
+                    .px(theme::s_8())
+                    .rounded(theme::r_8())
+                    .h(theme::h_ctl())
+                    .when(selected, |d| d.bg(theme::signal_tint()))
+                    .child(
+                        svg()
+                            .path(icon.path())
+                            .size(theme::icon())
+                            .flex_none()
+                            .text_color(
+                                theme::folder_glyph_color(icon).unwrap_or(theme::text_muted()),
+                            ),
+                    );
+                if let Some(input) = edit {
+                    return item
+                        .child(div().w(theme::scaled_px(152.)).child(input))
+                        .into_any_element();
+                }
+                item.cursor_pointer()
+                    .hover(|style| style.bg(theme::wash_strong()))
+                    .tooltip_below(path.display().to_string())
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |this, e: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            let items = this.favorite_menu(&menu, cx);
+                            this.open_folder_menu(e.position, items, false, window, cx);
+                        }),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Middle,
+                        cx.listener(move |this, e: &MouseDownEvent, window, cx| {
+                            this.open_middle_clicked(middle.clone(), e.modifiers, window, cx);
+                        }),
+                    )
+                    .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
+                        this.open_clicked(path.clone(), e.modifiers(), window, cx);
+                    }))
+                    .child(
+                        div()
+                            .max_w(theme::scaled_px(168.))
+                            .whitespace_nowrap()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .child(label),
+                    )
+                    .into_any_element()
+            });
+        let strip = div()
+            .id("top-favorites")
+            .debug_selector(|| "top-favorites".to_owned())
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .items_center()
+            .overflow_x_scroll()
+            .h_full()
+            .text_size(theme::fs_13())
+            .children(buttons);
+        div()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .items_center()
+            .h(theme::compact_header_row())
+            .when(
+                !Self::sidebar_toggle_hidden(cx) && !theme::sidebar_gone(),
+                |d| d.child(Self::sidebar_toggle(cx.entity().downgrade())),
+            )
+            .child(strip)
+            .into_any_element()
+    }
+
     /// The favorite at `path`, item `ix` of the tiles (`tile`) or of the list, as a place that
     /// takes file drags: into its folder, or, at its thin edges, the dragged folders join the
     /// favorites beside it.
@@ -747,7 +922,9 @@ impl Workspace {
         let settings = &SettingsStore::global(cx).read(cx).settings;
         // The box is drawn in the full sidebar, so it has to show: collapsed, it opens over the
         // content for the rename (Rename in Home's menu, #795).
-        let peek = settings.sidebar_collapsed && !self.sidebar.read(cx).peek.is_open();
+        let peek = (!settings.favorites_top || is_location(&places, path))
+            && settings.sidebar_collapsed
+            && !self.sidebar.read(cx).peek.is_open();
         let on_tiles = settings.tiles(&places).iter().any(|p| p == path);
         let default = if on_tiles {
             favorite_default(&settings.place_names, &places, path)

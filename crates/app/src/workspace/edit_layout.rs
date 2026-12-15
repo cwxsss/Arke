@@ -157,6 +157,7 @@ enum Stop {
     Scene(Scene),
     /// A choice of where the tabs go.
     Tabs(TabsAt),
+    Favorites(bool),
     /// "Reset all".
     Reset,
     Cancel,
@@ -309,6 +310,7 @@ struct Arrangement {
     nav_pane: Vec<Item>,
     /// Where the tabs are.
     tabs: TabsAt,
+    favorites_top: bool,
     /// The sidebar's sections, hidden ones too, the Shelf after the favorites.
     sections: Vec<Item>,
     /// The pane bar's actions and view tools in their order, hidden ones too, as `scene` shows
@@ -354,6 +356,7 @@ impl Arrangement {
             nav_top: layout::nav_order(NavPlace::SidebarTop, s),
             nav_pane: layout::nav_order(NavPlace::PaneBar, s),
             tabs: TabsAt::of(s),
+            favorites_top: s.favorites_top,
             sections,
             actions: bar(Region::PaneActions),
             tools: bar(Region::PaneTools),
@@ -385,6 +388,7 @@ impl Arrangement {
         );
         stops.extend(Scene::ALL.map(Stop::Scene));
         stops.extend(TabsAt::ALL.map(Stop::Tabs));
+        stops.extend([Stop::Favorites(false), Stop::Favorites(true)]);
         stops.extend([Stop::Reset, Stop::Cancel, Stop::Done]);
         stops
     }
@@ -460,6 +464,25 @@ fn place_tabs(s: &mut Settings, at: TabsAt) -> Option<String> {
         }
     }
     Some(placed_text(&t!("sidebar.tabs"), t!(at.name())))
+}
+
+fn place_favorites(s: &mut Settings, top: bool) -> Option<String> {
+    if s.favorites_top == top {
+        return None;
+    }
+    s.favorites_top = top;
+    layout::set_hidden(s, Item::Favorites, false);
+    if top {
+        // Start with the three-row arrangement. Each area remains editable afterwards.
+        place_tabs(s, TabsAt::TitleBar);
+        layout::put_nav_at(s, NavPlace::PaneBar);
+    }
+    let label = if top {
+        t!("settings.tabs_top")
+    } else {
+        t!("settings.tabs_side")
+    };
+    Some(placed_text(&t!("sidebar.favorites"), label))
 }
 
 /// Shift+Alt with an arrow, Home or End on `item`: it moves among the items drawn beside it; a
@@ -876,6 +899,27 @@ fn scene_choices(paint: &Paint, now: Scene, cx: &Context<Workspace>) -> Div {
                 this.set_layout_scene(scene, cx);
             }));
             paint.mark(el, Stop::Scene(scene))
+        }))
+}
+
+fn favorites_choices(paint: &Paint, top: bool, cx: &Context<Workspace>) -> Div {
+    let choices = [
+        (false, "layout-favorites-side", t!("settings.tabs_side")),
+        (true, "layout-favorites-top", t!("settings.tabs_top")),
+    ];
+    div()
+        .flex()
+        .gap(theme::s_6())
+        .children(choices.map(|(at, id, label)| {
+            let stop = Stop::Favorites(at);
+            let el = chip(id.into(), label.into(), top == at).on_click(cx.listener(
+                move |this, _: &ClickEvent, _, cx| {
+                    this.point_layout_cursor(stop, cx);
+                    let said = change(cx, |s| place_favorites(s, at)).flatten();
+                    this.layout_said(said, cx);
+                },
+            ));
+            paint.mark(el, stop)
         }))
 }
 
@@ -1607,7 +1651,7 @@ impl Paint {
         let dragging_nav = self
             .dragging
             .is_some_and(|item| item.region() == Region::Nav);
-        let nav = (!arrangement.nav_pane.is_empty() || dragging_nav).then(|| {
+        let mut nav = (!arrangement.nav_pane.is_empty() || dragging_nav).then(|| {
             tiles(
                 "layout-region-nav-pane",
                 t!("layout.nav_group").into(),
@@ -1615,6 +1659,11 @@ impl Paint {
                 &arrangement.nav_pane,
             )
             .when(arrangement.nav_pane.is_empty(), |d| d.child(drop_slot()))
+        });
+        let upper = self.drawn.get(&Mark::TopNavigation).map(|bounds| {
+            bar_frame("layout-top-navigation", Self::bar_area(*bounds))
+                .children(nav.take())
+                .child(bar_lead())
         });
         let el = bar_frame("layout-pane-bar", area)
             // Its height, which the pane's bar under it makes room for (`marks::bar_room`).
@@ -1629,7 +1678,11 @@ impl Paint {
                 .size_full(),
             )
             .children(nav)
-            .child(bar_lead())
+            .when(upper.is_none(), |d| d.child(bar_lead()))
+            .when(upper.is_some(), |d| d.child(
+                div().flex_1().min_w_0().pl(theme::s_8()).truncate()
+                    .text_color(theme::text_subtle()).child(t!("sidebar.favorites"))
+            ))
             .child(tiles(
                 "layout-region-actions",
                 t!("layout.region_actions").into(),
@@ -1644,7 +1697,17 @@ impl Paint {
                 &arrangement.tools,
             ))
             .child(region_tag("layout-region-pane-bar", label, at));
-        Some(appear(el, "layout-region-pane-bar", false))
+        let commands = appear(el, "layout-region-pane-bar", false);
+        Some(if let Some(upper) = upper {
+            div()
+                .absolute()
+                .inset_0()
+                .child(upper)
+                .child(commands)
+                .into_any_element()
+        } else {
+            commands
+        })
     }
 
     /// The other pane of a split tab: the same bar drawn over its own, following what is done
@@ -2064,6 +2127,10 @@ impl Workspace {
                 let said = change(cx, |s| place_tabs(s, place)).flatten();
                 self.layout_said(said, cx);
             }
+            Some(Stop::Favorites(top)) => {
+                let said = change(cx, |s| place_favorites(s, top)).flatten();
+                self.layout_said(said, cx);
+            }
             Some(Stop::Reset) => self.reset_layout_all(cx),
             Some(Stop::Cancel) => self.end_layout_edit(false, window, cx),
             Some(Stop::Done) => self.end_layout_edit(true, window, cx),
@@ -2243,6 +2310,10 @@ impl Workspace {
                     .flex_wrap()
                     .gap(theme::s_16())
                     .child(preview)
+                    .child(dock_group(
+                        t!("layout.favorites_place").into(),
+                        favorites_choices(&paint, arrangement.favorites_top, cx),
+                    ))
                     .child(tabs),
             )
             .child(layout_bin(paint.dragging, cx));

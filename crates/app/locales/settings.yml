@@ -1672,6 +1672,42 @@ settings.new_tab_home:
   fr: "Nouvel onglet avec Accueil"
   ko: "홈으로 새 탭 열기"
   th: "แท็บใหม่ที่หน้าแรก"
+settings.choose_folder:
+  en: "Choose folder…"
+  zh-TW: "選擇資料夾…"
+  zh-CN: "选择文件夹…"
+  de: "Ordner auswählen…"
+  es: "Elegir carpeta…"
+  pt-BR: "Escolher pasta…"
+  ja: "フォルダーを選択…"
+  ru: "Выбрать папку…"
+  fr: "Choisir un dossier…"
+  ko: "폴더 선택…"
+  th: "เลือกโฟลเดอร์…"
+settings.home_button:
+  en: "Home button destination"
+  zh-TW: "首頁按鈕開啟的位置"
+  zh-CN: "主页按钮打开的位置"
+  de: "Ziel der Startschaltfläche"
+  es: "Destino del botón Inicio"
+  pt-BR: "Destino do botão Início"
+  ja: "ホームボタンの移動先"
+  ru: "Расположение для кнопки «Главная»"
+  fr: "Destination du bouton Accueil"
+  ko: "홈 버튼으로 열 위치"
+  th: "ตำแหน่งที่ปุ่มหน้าแรกเปิด"
+settings.save_bar:
+  en: "Show Arke folders below Save As dialogs"
+  zh-TW: "在另存新檔視窗下方顯示 Arke 資料夾"
+  zh-CN: "在「另存为」窗口下方显示 Arke 文件夹"
+  de: "Arke-Ordner unter „Speichern unter“ anzeigen"
+  es: "Mostrar carpetas de Arke bajo Guardar como"
+  pt-BR: "Mostrar pastas do Arke abaixo de Salvar como"
+  ja: "「名前を付けて保存」の下に Arke のフォルダーを表示"
+  ru: "Показывать папки Arke под окном «Сохранить как»"
+  fr: "Afficher les dossiers Arke sous « Enregistrer sous »"
+  ko: "다른 이름으로 저장 창 아래에 Arke 폴더 표시"
+  th: "แสดงโฟลเดอร์ Arke ใต้หน้าต่างบันทึกเป็น"
 settings.new_tab_here:
   en: New tab here
   zh-TW: 在目前的資料夾開新分頁
@@ -2296,6 +2332,30 @@ settings.search_default_desc:
   fr: "Où commence une zone de recherche vide, que vous appuyiez sur Ctrl+F ou cliquiez dedans"
   ko: "Ctrl+F를 누르거나 클릭할 때 빈 검색 상자가 시작하는 범위"
   th: "จุดเริ่มต้นของช่องค้นหาที่ว่าง ไม่ว่าคุณจะกด Ctrl+F หรือคลิกเข้าไป"
+settings.search_on_type:
+  en: Search when typing in a folder
+  zh-TW: 在資料夾中輸入時搜尋
+  zh-CN: 在文件夹中输入时搜索
+  de: Beim Tippen in einem Ordner suchen
+  es: Buscar al escribir en una carpeta
+  pt-BR: Pesquisar ao digitar em uma pasta
+  ja: フォルダーで入力すると検索
+  ru: Искать при вводе в папке
+  fr: Rechercher en tapant dans un dossier
+  ko: 폴더에서 입력할 때 검색
+  th: ค้นหาเมื่อพิมพ์ในโฟลเดอร์
+settings.search_on_type_desc:
+  en: Type a name directly to filter the current folder. Turn it off to use type-ahead selection.
+  zh-TW: 在資料夾中直接輸入名稱即可篩選，關閉後使用輸入選取。
+  zh-CN: 在文件夹中直接输入名称即可筛选，关闭后使用输入定位。
+  de: Einen Namen direkt eingeben, um den aktuellen Ordner zu filtern. Deaktivieren, um die Schnellauswahl zu verwenden.
+  es: Escribe un nombre para filtrar la carpeta actual. Desactívalo para usar la selección rápida.
+  pt-BR: Digite um nome para filtrar a pasta atual. Desative para usar a seleção por digitação.
+  ja: 名前を直接入力して現在のフォルダーを絞り込みます。オフにすると入力選択を使います。
+  ru: Введите имя для фильтрации текущей папки. Отключите, чтобы использовать выбор при вводе.
+  fr: Saisissez un nom pour filtrer le dossier actuel. Désactivez cette option pour utiliser la sélection au clavier.
+  ko: 이름을 직접 입력해 현재 폴더를 필터링합니다. 끄면 입력 선택을 사용합니다.
+  th: พิมพ์ชื่อโดยตรงเพื่อกรองโฟลเดอร์ปัจจุบัน ปิดเพื่อใช้การเลือกตามการพิมพ์
 settings.search_history:
   en: "Put what you open first"
   zh-TW: "常用的排前面"
@@ -2572,6 +2632,42 @@ settings.dates_full:
   fr: "Complet (%{example})"
   ko: "전체 (%{example})"
   th: "แบบเต็ม (%{example})"
+settings.new_name_format:
+  en: "New folder/file name"
+  zh-TW: "新建資料夾/檔案名稱"
+  zh-CN: "新建文件夹/文件名称"
+  de: "Name für neuen Ordner/Datei"
+  es: "Nombre de carpeta/archivo nuevo"
+  pt-BR: "Nome de nova pasta/arquivo"
+  ja: "新しいフォルダー/ファイル名"
+  ru: "Имя новой папки/файла"
+  fr: "Nom du nouveau dossier/fichier"
+  ko: "새 폴더/파일 이름"
+  th: "ชื่อโฟลเดอร์/ไฟล์ใหม่"
+settings.new_name_format_desc:
+  en: "Choose the default date/time pattern for new folders and files"
+  zh-TW: "選擇新建資料夾和檔案的預設日期/時間格式"
+  zh-CN: "选择新建文件夹和文件的默认日期/时间格式"
+  de: "Datums-/Zeitmuster für neue Ordner und Dateien auswählen"
+  es: "Elige el patrón de fecha/hora predeterminado para carpetas y archivos nuevos"
+  pt-BR: "Escolha o padrão de data/hora para novas pastas e arquivos"
+  ja: "新しいフォルダーとファイルの既定の日付/時刻形式を選択"
+  ru: "Выберите формат даты и времени для новых папок и файлов"
+  fr: "Choisissez le format de date/heure des nouveaux dossiers et fichiers"
+  ko: "새 폴더와 파일의 기본 날짜/시간 형식 선택"
+  th: "เลือกรูปแบบวันที่/เวลาสำหรับโฟลเดอร์และไฟล์ใหม่"
+settings.new_name_format_sample:
+  en: "New folder/file"
+  zh-TW: "新增資料夾/檔案"
+  zh-CN: "新建文件夹/文件"
+  de: "Neuer Ordner/Datei"
+  es: "Nueva carpeta/archivo"
+  pt-BR: "Nova pasta/arquivo"
+  ja: "新しいフォルダー/ファイル"
+  ru: "Новая папка/файл"
+  fr: "Nouveau dossier/fichier"
+  ko: "새 폴더/파일"
+  th: "โฟลเดอร์/ไฟล์ใหม่"
 settings.size_units:
   en: "File size units"
   zh-TW: "檔案大小單位"
@@ -5269,3 +5365,75 @@ settings.reset_undo:
   fr: "Annuler"
   ko: "실행 취소"
   th: "เลิกทำ"
+settings.tags:
+  en: Labels
+  zh-TW: 標籤
+  zh-CN: 标签
+  de: Etiketten
+  es: Etiquetas
+  pt-BR: Etiquetas
+  ja: ラベル
+  ru: Метки
+  fr: Étiquettes
+  ko: 레이블
+  th: ป้ายกำกับ
+settings.tags_desc:
+  en: Rename labels, change their colors, or remove labels you no longer need.
+  zh-TW: 可重新命名標籤、修改顏色或刪除不再需要的標籤。
+  zh-CN: 可修改标签名称、颜色，或删除不再需要的标签。
+  de: Etiketten umbenennen, Farben ändern oder nicht mehr benötigte Etiketten löschen.
+  es: Cambia nombres y colores, o elimina etiquetas que ya no necesites.
+  pt-BR: Renomeie, altere as cores ou remova etiquetas desnecessárias.
+  ja: ラベル名や色を変更したり、不要なラベルを削除したりできます。
+  ru: Переименовывайте метки, меняйте цвета или удаляйте ненужные метки.
+  fr: Renommez les étiquettes, modifiez leurs couleurs ou supprimez celles dont vous n’avez plus besoin.
+  ko: 레이블 이름과 색상을 변경하거나 필요 없는 레이블을 삭제합니다.
+  th: เปลี่ยนชื่อ สี หรือลบป้ายกำกับที่ไม่ต้องการ
+settings.tags_add:
+  en: Add label
+  zh-TW: 新增標籤
+  zh-CN: 新增标签
+  de: Etikett hinzufügen
+  es: Añadir etiqueta
+  pt-BR: Adicionar etiqueta
+  ja: ラベルを追加
+  ru: Добавить метку
+  fr: Ajouter une étiquette
+  ko: 레이블 추가
+  th: เพิ่มป้ายกำกับ
+settings.tags_delete:
+  en: Delete
+  zh-TW: 刪除
+  zh-CN: 删除
+  de: Löschen
+  es: Eliminar
+  pt-BR: Excluir
+  ja: 削除
+  ru: Удалить
+  fr: Supprimer
+  ko: 삭제
+  th: ลบ
+settings.tags_new:
+  en: New label
+  zh-TW: 新標籤
+  zh-CN: 新标签
+  de: Neues Etikett
+  es: Nueva etiqueta
+  pt-BR: Nova etiqueta
+  ja: 新しいラベル
+  ru: Новая метка
+  fr: Nouvelle étiquette
+  ko: 새 레이블
+  th: ป้ายกำกับใหม่
+settings.tags_name_placeholder:
+  en: Label name
+  zh-TW: 標籤名稱
+  zh-CN: 标签名称
+  de: Etikettenname
+  es: Nombre de etiqueta
+  pt-BR: Nome da etiqueta
+  ja: ラベル名
+  ru: Название метки
+  fr: Nom de l’étiquette
+  ko: 레이블 이름
+  th: ชื่อป้ายกำกับ

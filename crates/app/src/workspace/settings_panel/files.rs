@@ -11,7 +11,7 @@ use super::rows::{card, choice, command_field, set, sub_row, sub_row_with, switc
 use super::{Page, SettingsPanel};
 use crate::assets::Icon;
 use crate::explorer::drop_policy::DragDefault;
-use crate::settings::{NavScope, Settings, SettingsStore};
+use crate::settings::{NavScope, NewNameFormat, Settings, SettingsStore};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 
@@ -88,6 +88,37 @@ on_off_row!(
     "folder-sizes",
     folder_sizes
 );
+
+/// Show the pattern in the dropdown and concrete examples underneath the setting.
+pub(super) fn new_name_format(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    let sample = t!("settings.new_name_format_sample");
+    let options = NewNameFormat::ALL.map(|format| (format, Cow::Owned(format.pattern(&sample))));
+    let current = p.s.new_name_format;
+    let desc = match p.panel.shell.local_parts(std::time::SystemTime::now()) {
+        Some(parts) if current != NewNameFormat::Plain => Cow::Owned(format!(
+            "{} · {}.txt",
+            current.stem(&t!("ops.new_folder_name"), parts),
+            current.stem(&t!("ops.new_text_file_name"), parts),
+        )),
+        _ => t!("settings.new_name_format_desc"),
+    };
+    card(
+        Icon::Rename,
+        t!("settings.new_name_format"),
+        Some(desc),
+        choice(
+            "new-name-format",
+            &options,
+            current,
+            |st, v| st.new_name_format = v,
+            p.ui,
+        ),
+    )
+}
+
+pub(super) fn tags(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    super::tags::manager(p, cx)
+}
 
 /// "Show thumbnails"; network locations have a line of their own under it.
 pub(super) fn thumbnails(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {

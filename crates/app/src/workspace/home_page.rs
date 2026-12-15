@@ -42,7 +42,7 @@ impl super::sidebar::Sidebar {
         cx: &App,
     ) -> Option<gpui::Stateful<gpui::Div>> {
         use crate::settings::SidebarSection;
-        if super::sidebar::section_hidden(SidebarSection::Home, cx) {
+        if self.toggle_in_header(cx) || super::sidebar::section_hidden(SidebarSection::Home, cx) {
             return None;
         }
         let open = self.props.home_open;
@@ -597,6 +597,7 @@ impl Workspace {
         &self,
         window: &mut Window,
         cx: &mut Context<Self>,
+        header: &mut Option<AnyElement>,
     ) -> Option<AnyElement> {
         let page = self.home_here()?;
         // The search box, where a folder's is (#559).
@@ -612,9 +613,21 @@ impl Workspace {
             .clone()
             .filter(|_| in_title)
             .map(IntoElement::into_any_element);
-        let path_row = view.update(cx, |e, cx| {
+        let mut path_row = Some(view.update(cx, |e, cx| {
             e.render_home_path_row(focus, in_row, window, cx)
-        });
+        }));
+        let top = view.read(cx).display.bar.favorites_top;
+        if top && in_title {
+            *header = Some(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_none()
+                    .children(path_row.take())
+                    .child(div().flex().px(theme::s_8()).child(self.top_favorites(cx)))
+                    .into_any_element(),
+            );
+        }
         // The pane's notices, which Home covers: one about a drive ejected from its card, a
         // favorite taken off, or anything else done from here shows on Home too.
         let toasts = view.update(cx, |e, cx| e.render_toast_stack(cx));
@@ -662,7 +675,8 @@ impl Workspace {
                         .bg(theme::paper())
                         .shadow(theme::elev_2())
                         .overflow_hidden()
-                        .child(path_row)
+                        .children(path_row)
+                        .when(top && !in_title, |d| d.child(self.top_favorites(cx)))
                         .child(div().flex().flex_1().min_h_0().child(page.view.clone()))
                         .children(toasts),
                 )

@@ -57,6 +57,7 @@ mod localized_names;
 mod markdown_view;
 mod marquee;
 mod navigation;
+pub(crate) use navigation::follow_saved_paths;
 mod op_view;
 pub(crate) mod ops;
 mod paste_data;
@@ -1020,6 +1021,10 @@ pub(crate) struct Explorer {
     /// The keyboard in the row's flyouts, Sort and View options.
     flyout: toolbar::FlyoutKeys,
     filter_input: Entity<TextInput>,
+    quick_input: Entity<TextInput>,
+    /// Recent name filters shown by the bottom search history button.
+    filter_history: Vec<String>,
+    filter_history_open: bool,
     /// What the search box holds: its tokens, then its text (without an uncommitted IME
     /// composition).
     pub(crate) query: String,
@@ -1323,6 +1328,7 @@ impl Explorer {
         let path_input = cx.new(|cx| TextInput::new(t!("path.placeholder").to_string(), cx));
         let input_focus = path_input.read(cx).focus_handle(cx);
         let filter_input = cx.new(|cx| TextInput::new(t!("filter.placeholder").to_string(), cx));
+        let quick_input = cx.new(|cx| TextInput::new(t!("filter.quick").to_string(), cx));
         // Thumbnail and system icon cache is shared app-wide; repaint when new images load.
         let media = MediaStore::global(&services, cx);
         let settings = SettingsStore::global(cx);
@@ -1343,6 +1349,15 @@ impl Explorer {
                 }
             }),
             cx.subscribe_in(&filter_input, window, Self::on_filter_event),
+            cx.subscribe_in(&quick_input, window, Self::on_quick_filter),
+            cx.on_blur(
+                &quick_input.read(cx).focus_handle(cx),
+                window,
+                |this, _, cx| {
+                    this.remember_quick_filter(cx);
+                    cx.notify();
+                },
+            ),
             // Quick Look is a transient overlay: switching to another window closes it, so it's
             // never found still open (and taking over clicks) on return.
             cx.observe_window_activation(window, |this, window, cx| {
@@ -1418,6 +1433,9 @@ impl Explorer {
             toolbar: toolbar::ToolbarKeys::new(cx.focus_handle()),
             flyout: toolbar::FlyoutKeys::new(cx.focus_handle()),
             filter_input,
+            quick_input,
+            filter_history: Vec::new(),
+            filter_history_open: false,
             query: String::new(),
             filter_terms: Vec::new(),
             filter: filters::ListFilter::default(),
@@ -1553,6 +1571,13 @@ impl Explorer {
 
     fn on_settings_changed(&mut self, settings: Entity<SettingsStore>, cx: &mut Context<Self>) {
         let settings = settings.read(cx).settings.clone();
+        if !settings.search_history {
+            self.filter_history.clear();
+            self.filter_history_open = false;
+        }
+        if !settings.search_on_type && !self.quick_input.read(cx).text().is_empty() {
+            self.reset_filter(cx);
+        }
         // Saved SFTP locations may sign in with a key file (settings load after startup).
         for place in &settings.remote_places {
             if let Some(url) = arke_core::remote::RemoteUrl::from_path(&place.url) {

@@ -2,6 +2,65 @@
 
 use super::*;
 
+#[gpui::test]
+fn tags_apply_to_files_and_folders_and_can_be_edited(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\w", vec![dir("Folder"), file("report.txt", 1)]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\w");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(900.)));
+    wait_until(cx, &view, "folder", loaded(r"C:\w"));
+    let read = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            crate::settings::SettingsStore::global(cx)
+                .read(cx)
+                .settings
+                .clone()
+        })
+    };
+    cx.simulate_keystrokes("ctrl-a");
+    right_click(&view, cx, Some(0));
+    assert!(
+        menu_labels(&view, cx)
+            .unwrap()
+            .contains(&format!("{} ›", t!("sidebar.tags")))
+    );
+    super::popup_menus::highlight_row(cx, &t!("sidebar.tags"));
+    cx.simulate_keystrokes("right");
+    cx.run_until_parked();
+    let menu = view.update(cx, |v, _| {
+        v.context_menu
+            .open
+            .as_ref()
+            .unwrap()
+            .popup_for_test(1)
+            .unwrap()
+            .0
+    });
+    let mut popup = VisualTestContext::from_window(menu, &cx.cx);
+    assert!(popup.debug_bounds("tag-swatch-0").is_some());
+    assert!(popup.debug_bounds("tag-swatch-6").is_some());
+    run_command(&view, cx, MenuCommand::SetTag(0));
+    let s = read(cx);
+    assert_eq!(s.path_tags.len(), 2);
+    assert!(s.path_tags.iter().all(|a| a.tags == ["red"]));
+    click_drawn(cx, "tag-row-0");
+    assert!(cx.debug_bounds("tag-match-1").is_some());
+    click_drawn(cx, "manage-tags");
+    click_drawn(cx, "tag-color-0");
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("#B03060");
+    assert_eq!(read(cx).tag_definitions[0].color, 0xb03060);
+    click_drawn(cx, "tag-name-0");
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("Pending");
+    assert_eq!(read(cx).tag_definitions[0].name, "Pending");
+    click_drawn(cx, "tag-add");
+    assert_eq!(read(cx).tag_definitions.len(), 8);
+    click_drawn(cx, "tag-delete-0");
+    assert!(read(cx).path_tags.is_empty());
+}
+
 /// Background menu: "New text document" picks a unique name (number before the extension) and
 /// starts renaming. "Show more options" reads this folder's background menu.
 #[gpui::test]

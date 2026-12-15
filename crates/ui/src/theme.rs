@@ -253,6 +253,11 @@ scaled!(h_ctl_md, 30.);
 scaled!(h_bar, 48.);
 // Context bar.
 scaled!(h_ctx, 44.);
+
+/// Full-width navigation and favorites leave the controls at their normal size.
+pub fn compact_header_row() -> Pixels {
+    (h_ctx() * 0.75).max(h_ctl())
+}
 // Column header row.
 scaled!(h_header, 30.);
 
@@ -1692,16 +1697,30 @@ pub fn on_signal() -> Rgba {
 pub fn danger() -> Rgba {
     p().danger
 }
-/// Above this fraction used, a drive's usage bar turns to the danger color.
-pub const USAGE_DANGER: f32 = 0.9;
-/// The fill of a drive's usage bar (the sidebar's and Home's): the accent, like other progress,
-/// red when nearly full. A gray bar left the accent nowhere on Home, so a new accent looked like it
-/// did nothing (#716).
-pub fn usage_fill(used: f32) -> Rgba {
-    if used > USAGE_DANGER {
+/// Preserve user-selected sRGB colors while keeping small badge text legible.
+pub fn tag_color(rgb: u32) -> Rgba {
+    hex(rgb & 0xff_ffff)
+}
+
+/// Choose the higher-contrast text color for a custom tag.
+pub fn tag_ink(rgb: u32) -> Rgba {
+    let bg = tag_color(rgb);
+    let white = hex(0xff_ffff);
+    let black = hex(0);
+    if contrast(white, bg) >= contrast(black, bg) {
+        white
+    } else {
+        black
+    }
+}
+
+/// Home and the sidebar use the same blue until less than a fifth is free.
+/// Compare bytes directly so display rounding cannot change the warning.
+pub fn usage_fill((free, total): (u64, u64)) -> Rgba {
+    if free < total.div_ceil(5) {
         danger()
     } else {
-        signal()
+        hex(0x26a0da)
     }
 }
 /// Error InfoBar fill; text on it stays `text()` (>= 10:1), only the icon uses `danger()`.
@@ -1726,6 +1745,30 @@ pub fn uac_gold() -> Rgba {
 pub fn synced() -> Rgba {
     p().synced
 }
+
+/// Date badges have solid fills on both light and dark surfaces.
+pub const DATE_INK: Rgba = hex(WHITE);
+/// Less than one hour ago.
+pub const DATE_HOUR: Rgba = hex(0xc40000);
+/// Earlier today.
+pub const DATE_TODAY: Rgba = hex(0xba480d);
+/// Yesterday.
+pub const DATE_YESTERDAY: Rgba = hex(0xa76607);
+/// Earlier this week.
+pub const DATE_WEEK: Rgba = hex(0x008575);
+/// Last week.
+pub const DATE_LAST_WEEK: Rgba = hex(0x008742);
+/// Earlier this month.
+pub const DATE_MONTH: Rgba = hex(0x527f32);
+/// Last month.
+pub const DATE_LAST_MONTH: Rgba = hex(0x977000);
+/// Earlier this year.
+pub const DATE_YEAR: Rgba = hex(0x416897);
+/// Older dates.
+pub const DATE_OLDER: Rgba = hex(0x606c7b);
+/// Future timestamps.
+pub const DATE_FUTURE: Rgba = hex(0x78569e);
+
 /// Folder compare badge for an item only one side has; always a text label, never color alone.
 pub fn diff_unique() -> Rgba {
     p().diff_unique
@@ -2762,12 +2805,13 @@ mod tests {
         }
     }
 
-    /// A drive's usage bar wears the accent, and turns red only above 90% (the sidebar and Home
-    /// share it).
     #[test]
-    fn usage_bar_is_the_accent_until_nearly_full() {
-        assert_eq!(pack(usage_fill(0.)), pack(signal()));
-        assert_eq!(pack(usage_fill(USAGE_DANGER)), pack(signal()));
-        assert_eq!(pack(usage_fill(0.95)), pack(danger()));
+    fn usage_bar_warns_only_below_one_fifth_free() {
+        for space in [(0, 0), (84, 300), (60, 300), (u64::MAX / 5, u64::MAX)] {
+            assert_eq!(pack(usage_fill(space)), 0x26a0da);
+        }
+        for space in [(0, 300), (59, 300), (60, 301), (u64::MAX / 5 - 1, u64::MAX)] {
+            assert_eq!(pack(usage_fill(space)), pack(danger()));
+        }
     }
 }

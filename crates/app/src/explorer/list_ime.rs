@@ -247,7 +247,11 @@ impl EntityInputHandler for Explorer {
             });
             return;
         }
-        self.type_ahead(text, cx);
+        if self.quick_filter_enabled(cx) {
+            self.begin_quick_filter(text.to_owned(), window, cx);
+        } else {
+            self.type_ahead(text, cx);
+        }
     }
 
     /// Text being composed: shown, and nothing is selected until it is committed.

@@ -175,6 +175,18 @@ path.placeholder:
   fr: "Saisissez un chemin, par ex. C:\\Windows ou %USERPROFILE%"
   ko: "경로 입력(예: C:\\Windows, %USERPROFILE%)"
   th: "พิมพ์พาธ เช่น C:\\Windows หรือ %USERPROFILE%"
+filter.quick:
+  en: Filter this folder
+  zh-TW: 篩選目前資料夾
+  zh-CN: 筛选当前文件夹
+  de: Diesen Ordner filtern
+  es: Filtrar esta carpeta
+  pt-BR: Filtrar esta pasta
+  ja: このフォルダーを絞り込む
+  ru: Фильтр в этой папке
+  fr: Filtrer ce dossier
+  ko: 현재 폴더 필터링
+  th: กรองโฟลเดอร์นี้
 filter.placeholder:
   en: Search (Ctrl+F)
   zh-TW: 搜尋（Ctrl+F）
@@ -1539,6 +1551,66 @@ info.items_other:
   fr: "%{count} éléments"
   ko: "%{count}개 항목"
   th: "%{count} รายการ"
+date_badge.hour:
+  en: "<1 hour"
+  zh-TW: 1小時內
+  zh-CN: 1小时内
+  de: "<1 Std."
+  es: "<1 hora"
+  pt-BR: "<1 hora"
+  ja: 1時間以内
+  ru: "<1 часа"
+  fr: "<1 heure"
+  ko: 1시간 이내
+  th: ภายใน 1 ชม.
+date_badge.last_week:
+  en: Last week
+  zh-TW: 上週
+  zh-CN: 上周
+  de: Letzte Woche
+  es: Sem. pasada
+  pt-BR: Sem. passada
+  ja: 先週
+  ru: Прошлая нед.
+  fr: Sem. passée
+  ko: 지난주
+  th: สัปดาห์ก่อน
+date_badge.last_month:
+  en: Last month
+  zh-TW: 上月
+  zh-CN: 上月
+  de: Letzter Monat
+  es: Mes pasado
+  pt-BR: Mês passado
+  ja: 先月
+  ru: Прошлый мес.
+  fr: Mois dernier
+  ko: 지난달
+  th: เดือนก่อน
+date_badge.older:
+  en: Earlier
+  zh-TW: 更早
+  zh-CN: 更早
+  de: Früher
+  es: Anterior
+  pt-BR: Anterior
+  ja: それ以前
+  ru: Раньше
+  fr: Avant
+  ko: 이전
+  th: ก่อนหน้านี้
+date_badge.future:
+  en: Future
+  zh-TW: 未來
+  zh-CN: 未来
+  de: Zukunft
+  es: Futuro
+  pt-BR: Futuro
+  ja: 未来
+  ru: Будущее
+  fr: Futur
+  ko: 미래
+  th: อนาคต
 time.today:
   en: "Today %{time}"
   zh-TW: 今天 %{time}

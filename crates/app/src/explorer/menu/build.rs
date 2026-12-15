@@ -25,6 +25,42 @@ use crate::settings::SettingsStore;
 const EARLY_MENU_FOR: Duration = Duration::from_secs(3);
 
 impl Explorer {
+    /// The user labels available for the selected paths. The menu keeps the small palette local
+    /// and uses the numeric slot in `MenuCommand`, so menu commands remain `Copy` like the rest.
+    fn tags_submenu(
+        &self,
+        targets: &[(PathBuf, bool)],
+        definitions: &[crate::settings::TagDefinition],
+        assignments: &[crate::settings::PathTags],
+    ) -> Option<MenuEntry> {
+        if targets.is_empty() {
+            return None;
+        }
+        let children = definitions
+            .iter()
+            .enumerate()
+            .map(|(ix, tag)| {
+                let checked = targets.iter().all(|(path, _)| {
+                    crate::settings::tags_for(definitions, assignments, path)
+                        .iter()
+                        .any(|current| current.id == tag.id)
+                });
+                checked_item(tag.name.clone(), None, MenuCommand::SetTag(ix), checked)
+            })
+            .collect::<Vec<_>>();
+        (!children.is_empty()).then(|| MenuEntry::Submenu {
+            label: t!("sidebar.tags").into(),
+            access: None,
+            enabled: true,
+            icon: None,
+            glyph: None,
+            children,
+            shell: false,
+            lazy: None,
+            key: None,
+            pin: None,
+        })
+    }
     /// Right-click on an item: if it isn't selected, select only it (like Explorer), then open the
     /// menu.
     pub(crate) fn on_row_right_down(
@@ -314,6 +350,22 @@ impl Explorer {
         );
         if let Some(kept) = cloud {
             add_cloud_items(&mut entries, kept);
+        }
+        if let Some(tags) = {
+            let settings = &SettingsStore::global(cx).read(cx).settings;
+            self.tags_submenu(&targets, &settings.tag_definitions, &settings.path_tags)
+        } {
+            // Keep the shell submenu and the keyboard actions at the end.
+            let at = entries
+                .iter()
+                .position(|e| {
+                    matches!(
+                        e,
+                        MenuEntry::Submenu { shell: true, .. } | MenuEntry::Actions(_)
+                    )
+                })
+                .unwrap_or(entries.len());
+            entries.splice(at..at, [tags, MenuEntry::Separator]);
         }
         // The order dragged to in Settings › Context menu (#263); the built-in one as built.
         if let Some(ranks) = order {

@@ -518,7 +518,7 @@ impl Sidebar {
         // The sidebar's button, unless it was hidden (#948); faded while the layout editor is
         // open, as the hidden buttons beside it are.
         let toggle_hidden = Workspace::sidebar_toggle_hidden(cx);
-        let toggle = (editing || !toggle_hidden).then(|| {
+        let toggle = (!self.toggle_in_header(cx) && (editing || !toggle_hidden)).then(|| {
             let toggle = Workspace::sidebar_toggle(self.workspace.clone());
             div()
                 .pr(theme::s_8())
@@ -730,7 +730,7 @@ impl Sidebar {
             )
             // The toggle sits where the title row is; hidden (#948), the row goes with it, and
             // Ctrl+B or resting the pointer at the window's edge expands the sidebar.
-            .when(marks::on() || !toggle_hidden, |d| {
+            .when(!self.toggle_in_header(cx) && (marks::on() || !toggle_hidden), |d| {
                 d.child(
                     div()
                         .h(theme::h_bar())
@@ -743,7 +743,7 @@ impl Sidebar {
             })
             // Back and forward, which the full sidebar has in its title row.
             .children(self.rail_nav(cx))
-            .when(runs.sticky_home && !home_hidden, |d| {
+            .when(!self.toggle_in_header(cx) && runs.sticky_home && !home_hidden, |d| {
                 d.child(self.rail_home(home_open))
             })
             // Places and tabs each scroll on their own when the window is short, like the full
@@ -793,12 +793,19 @@ impl Sidebar {
         let mut places: Vec<AnyElement> = Vec::new();
         for section in sections {
             match section {
-                Item::Home if !super::sidebar::section_hidden(SidebarSection::Home, cx) => {
+                Item::Home
+                    if !self.toggle_in_header(cx)
+                        && !super::sidebar::section_hidden(SidebarSection::Home, cx) =>
+                {
                     places.push(self.rail_home(home_open));
                 }
                 Item::Favorites => {
                     let tiles = self.rail_tiles(cx);
-                    let pins = self.rail_pins(cx);
+                    let pins = if self.toggle_in_header(cx) {
+                        Vec::new()
+                    } else {
+                        self.rail_pins(cx)
+                    };
                     if !places.is_empty() && (!tiles.is_empty() || !pins.is_empty()) {
                         places.push(divider());
                     }
@@ -935,6 +942,8 @@ impl Sidebar {
         let list_hidden = super::sidebar::section_hidden(SidebarSection::Favorites, cx);
         let favorites = if list_hidden {
             Vec::new()
+        } else if self.toggle_in_header(cx) {
+            self.locations(cx)
         } else {
             self.favorites(cx)
         };

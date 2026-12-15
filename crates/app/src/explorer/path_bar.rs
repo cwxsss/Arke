@@ -933,7 +933,7 @@ impl Explorer {
     /// trailing › and the blank area for clicking to edit, and with the search in the path box
     /// (tabs in the title bar) its magnifier.
     fn path_chrome(&self) -> Pixels {
-        let magnifier = if self.display.search_in_path {
+        let magnifier = if self.combined_search() {
             theme::h_ctl_xs()
         } else {
             Pixels::ZERO
@@ -1211,7 +1211,7 @@ impl Explorer {
             .map(|dir| Self::tail_chevron(dir, tail_open, cx));
         // Tabs in the title bar: the magnifier at the bar's end turns it into the search box.
         let magnifier =
-            (self.display.search_in_path && !on_home).then(|| Self::path_search_magnifier(cx));
+            (self.combined_search() && !on_home).then(|| Self::path_search_magnifier(cx));
         // The bar fills its slot. Pointed at, its hairline shows, as a text box's at rest; the
         // crumbs light up inside it.
         bar.cursor_text()

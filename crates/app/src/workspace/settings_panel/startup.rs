@@ -184,6 +184,15 @@ fn admin_line(row: AnyElement, on: bool, cx: &App) -> AnyElement {
 }
 
 /// Win+E too: a line of "Open folders in Arke", which it turns on.
+pub(super) fn save_bar(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Folder,
+        t!("settings.save_bar"),
+        None,
+        switch("save-bar", p.s.save_bar, |s| s.save_bar = !s.save_bar),
+    )
+}
+
 pub(super) fn win_e(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     unless_portable(sub_row_with(
         t!("settings.win_e"),

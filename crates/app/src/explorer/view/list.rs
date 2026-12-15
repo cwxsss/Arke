@@ -26,14 +26,16 @@ use super::super::{
 };
 use super::accept_drops_into;
 use super::cells::{
-    KnownHere, NamePress, RenamePlace, cloud_badge, copy_flash, date_cell, entry_visual,
-    folder_with_pictures, hit_location, kind_icon, listed_visual, lists_shares, location_box,
-    name_cell, names_in, rename_box_h, row_wash, size_cell, video_badge, with_app_badge,
+    KnownHere, NamePress, RenamePlace, cloud_badge, copy_flash, entry_visual, folder_with_pictures,
+    hit_location, kind_icon, listed_visual, lists_shares, location_box, name_cell, names_in,
+    rename_box_h, row_wash, size_cell, video_badge, with_app_badge,
 };
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::media::MediaKey;
+use crate::prefs::Col;
 use crate::press_guard::is_double_click;
+use crate::settings::SettingsStore;
 use crate::shell::KnownFolder;
 use crate::text_input::TextInput;
 use crate::theme;
@@ -464,6 +466,17 @@ impl Explorer {
             Box::new(cx.listener(move |this, _: &gpui::MouseDownEvent, _, _| {
                 this.on_name_pressed(ix);
             }));
+        let settings = &SettingsStore::global(cx).read(cx).settings;
+        let tags = (!settings.path_tags.is_empty())
+            .then(|| self.path_at(ix))
+            .flatten()
+            .map(|(path, _)| {
+                crate::settings::tags_for(&settings.tag_definitions, &settings.path_tags, &path)
+                    .into_iter()
+                    .map(|tag| (tag.id.clone(), tag.name.clone(), tag.color))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
         div()
             .flex_1()
             .min_w_0()
@@ -478,6 +491,20 @@ impl Explorer {
                 Some(press),
                 rename_box_h(self.row_height()),
             ))
+            .children(tags.into_iter().map(|(id, name, color)| {
+                div()
+                    .id(SharedString::from(format!("tag-{id}")))
+                    .debug_selector(move || format!("tag-{id}-{ix}"))
+                    .px(theme::s_4())
+                    .py(theme::s_2())
+                    .rounded(theme::r_4())
+                    .bg(theme::tag_color(color))
+                    .max_w(theme::scaled_px(96.))
+                    .truncate()
+                    .text_size(theme::fs_11())
+                    .text_color(theme::tag_ink(color))
+                    .child(name)
+            }))
             .children(super::super::compare::compare_badge(
                 self.compare_mark(&entry.name),
             ))
@@ -1546,10 +1573,7 @@ impl Explorer {
             )
             .child(Self::location_cell(ix, &hit.rel, location, cx))
             .child(
-                date_cell(
-                    self.date_text(entry.modified, true),
-                    crate::prefs::modified_width(),
-                )
+                self.file_date_cell(entry, Col::Modified, self.col_width(Col::Modified))
                 .debug_selector({
                     let rel = Arc::clone(&hit.rel);
                     move || format!("date:{rel}")

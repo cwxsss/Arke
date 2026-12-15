@@ -23,6 +23,7 @@ impl Workspace {
 
 /// `from` was renamed to `to`: every window follows.
 pub(crate) fn follow_rename_everywhere(from: &Path, to: &Path, cx: &mut App) {
+    crate::explorer::follow_saved_paths(&[(from, to)], cx);
     for window in cx.windows() {
         if let Some(workspace) = window.downcast::<Workspace>() {
             let _ = workspace.update(cx, |ws, _, cx| ws.follow_rename(from, to, cx));

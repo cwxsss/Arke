@@ -16,7 +16,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::explorer::{IconSize, ViewMode};
 
+mod new_name;
 mod read;
+mod tags;
+
+pub(crate) use new_name::NewNameFormat;
+pub(crate) use tags::{
+    PathTags, TagDefinition, add_to_path, paths_with_tag, remove_from_path, remove_tag, rename_tag,
+    set_tag_color, tags_for,
+};
 
 /// Debounce for coalescing consecutive changes into one write.
 const SAVE_DELAY: Duration = Duration::from_millis(500);
@@ -222,6 +230,7 @@ pub(crate) enum NewTabAction {
     Home,
     /// A new tab on the current folder, as in File Explorer.
     CurrentFolder,
+    CustomFolder,
 }
 
 /// What closing the last tab does (#253, #255).
@@ -919,6 +928,10 @@ pub(crate) struct Settings {
     pub(crate) tab_layout: TabLayout,
     /// Where the tab strip is drawn with the tabs on top (layout edit mode).
     pub(crate) tab_strip_place: TabStripPlace,
+    pub(crate) favorites_top: bool,
+    pub(crate) save_bar: bool,
+    pub(crate) home_button_folder: Option<PathBuf>,
+    pub(crate) new_tab_folder: Option<PathBuf>,
     /// Opening a folder in a new tab switches to a tab already showing it instead.
     pub(crate) one_tab_per_folder: bool,
     /// What Ctrl+T does (#90).
@@ -938,6 +951,9 @@ pub(crate) struct Settings {
     pub(crate) external_preview_switch: String,
     /// Where the search box searches when Ctrl+F opens it (#513).
     pub(crate) search_default: crate::explorer::scope::Scope,
+    /// Typing while a folder list has focus starts filtering the folder instead of selecting by
+    /// name. Off keeps the traditional type-ahead selection behavior.
+    pub(crate) search_on_type: bool,
     /// Ctrl+T searches the whole PC. Needs an index, off by default.
     pub(crate) global_search: bool,
     /// Global search skips build and package cache folders (`node_modules`, Rust `target`, ...).
@@ -981,6 +997,10 @@ pub(crate) struct Settings {
     pub(crate) place_names: crate::place_names::Names,
     /// Names the user gave favorites (#259), shown on their tile or row in the sidebar only.
     pub(crate) favorite_names: crate::place_names::Names,
+    /// User-defined labels and their assignments. Paths are absolute and assignments are kept
+    /// separate from the directory listing so rendering never performs disk I/O.
+    pub(crate) tag_definitions: Vec<TagDefinition>,
+    pub(crate) path_tags: Vec<PathTags>,
     pub(crate) theme: ThemeMode,
     /// Background of the dark theme.
     pub(crate) dark_shade: DarkShade,
@@ -1089,6 +1109,8 @@ pub(crate) struct Settings {
     /// drive, a copy to another) or always a copy, as in Total Commander and Double Commander
     /// (`explorer/drop_policy.rs`). No row in Settings yet; the setup guide's preset sets it.
     pub(crate) drag_default: crate::explorer::drop_policy::DragDefault,
+    /// Date and time around the default name of a new folder or file.
+    pub(crate) new_name_format: NewNameFormat,
     /// Ask before moving to the Recycle Bin. Permanent deletes are always confirmed by Windows.
     pub(crate) confirm_recycle: bool,
     /// Ask when a rename changes the extension.
@@ -1279,6 +1301,10 @@ impl Default for Settings {
             recent: Vec::new(),
             tab_layout: TabLayout::default(),
             tab_strip_place: TabStripPlace::default(),
+            favorites_top: false,
+            save_bar: true,
+            home_button_folder: None,
+            new_tab_folder: None,
             one_tab_per_folder: true,
             new_tab: NewTabAction::default(),
             last_tab: LastTabAction::default(),
@@ -1287,6 +1313,7 @@ impl Default for Settings {
             external_preview: String::new(),
             external_preview_switch: String::new(),
             search_default: crate::explorer::scope::Scope::default(),
+            search_on_type: true,
             global_search: false,
             search_network: Vec::new(),
             search_network_auto: true,
@@ -1305,6 +1332,8 @@ impl Default for Settings {
             dav_redirects: std::collections::BTreeMap::new(),
             place_names: crate::place_names::Names::new(),
             favorite_names: crate::place_names::Names::new(),
+            tag_definitions: TagDefinition::builtin(),
+            path_tags: Vec::new(),
             favorite_files: Vec::new(),
             theme: ThemeMode::default(),
             accent: Accent::default(),
@@ -1351,6 +1380,7 @@ impl Default for Settings {
             fast_copy: true,
             language: Language::default(),
             drag_default: crate::explorer::drop_policy::DragDefault::Explorer,
+            new_name_format: NewNameFormat::default(),
             confirm_recycle: false,
             warn_extension_change: true,
             queue_same_drive: true,

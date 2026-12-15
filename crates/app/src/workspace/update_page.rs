@@ -159,7 +159,15 @@ fn body(
         .gap(theme::s_12())
         .child(row(
             t!("update.channel"),
-            Some(t!("update.channel_desc")),
+            Some(if build_info::RELEASES_REPO.is_empty() {
+                t!("update.channel_desc")
+            } else {
+                Cow::Owned(format!(
+                    "{} · GitHub {}",
+                    t!("update.channel_desc"),
+                    build_info::RELEASES_REPO
+                ))
+            }),
             channel,
         ))
         .child(row(t!("update.auto"), Some(t!("update.auto_desc")), auto));

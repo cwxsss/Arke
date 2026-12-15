@@ -302,7 +302,17 @@ fn main() {
     });
     let channel = env_or("ARKE_CHANNEL", || "dev".into());
     let commit = env_or("ARKE_COMMIT", git_commit);
-    let repo = env_or("ARKE_RELEASES_REPO", String::new);
+    // Use the same repository as xtask for local test packages. An explicit
+    // empty override still disables checks for offline builds.
+    println!("cargo:rerun-if-changed=../../release.toml");
+    println!("cargo:rerun-if-env-changed=ARKE_RELEASES_REPO");
+    let source = include_str!("../../release.toml")
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .find_map(|(key, value)| (key.trim() == "repo").then(|| value.trim().trim_matches('"')))
+        .expect("release.toml needs a repo");
+    let repo = std::env::var("ARKE_RELEASES_REPO").unwrap_or_else(|_| source.to_owned());
+    println!("cargo:rustc-env=ARKE_SOURCE_URL=https://github.com/{source}");
     println!("cargo:rustc-env=ARKE_VERSION={version}");
     println!("cargo:rustc-env=ARKE_CHANNEL={channel}");
     println!("cargo:rustc-env=ARKE_COMMIT={commit}");

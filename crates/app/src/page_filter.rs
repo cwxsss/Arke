@@ -381,12 +381,16 @@ impl Render for SearchBox {
 /// Before a folder's title row was drawn (`workspace::title_bar`, `page_title_middle`); the box
 /// fills it.
 pub(crate) fn title_slot(search: impl IntoElement) -> AnyElement {
+    title_slot_scaled(search, 1.)
+}
+
+pub(crate) fn title_slot_scaled(search: impl IntoElement, scale: f32) -> AnyElement {
     div()
         .flex_shrink(1.)
-        .w(gpui::relative(REST_SHARE))
+        .w(gpui::relative(REST_SHARE * scale))
         // A narrow window squeezes it before the title and the window buttons.
         .min_w(theme::h_ctl() * 3.)
-        .max_w(rest_max())
+        .max_w(rest_max() * scale)
         .child(search)
         .into_any_element()
 }

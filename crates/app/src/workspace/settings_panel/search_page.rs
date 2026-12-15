@@ -52,6 +52,18 @@ pub(super) fn search_default(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> An
     )
 }
 
+/// Whether typing with a folder list focused starts a live name filter.
+pub(super) fn search_on_type(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Search,
+        t!("settings.search_on_type"),
+        Some(t!("settings.search_on_type_desc")),
+        switch("search-on-type", p.s.search_on_type, |st| {
+            st.search_on_type = !st.search_on_type;
+        }),
+    )
+}
+
 pub(super) fn skip_build(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     card(
         Icon::Subfolders,

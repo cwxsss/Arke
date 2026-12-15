@@ -48,11 +48,12 @@ pub(crate) use arke_platform::windows::{
     text_locale, ui_locale, user_locale_name, webdav_transport, windows_front_to_back,
     windows_version,
 };
+
 pub(crate) use arke_platform::windows::{
     app_id, bitlocker, cloud, devnotify, dragimage, e_hook, eject, elevation, external_pipe,
     fast_copy, fast_recycle, fileops, folder_visit, hotkey, http, icons, jumplist, long_path, menu,
     menu_parts, net, open_together, open_with, openinfolder, optical, packaged, pdf, picker,
-    process, program_drop, quick_access, recycle, redirection_guard, registry, shell_drop,
+    process, program_drop, quick_access, recycle, redirection_guard, registry, savebar, shell_drop,
     shell_new, shell_notify, takeover, taskbar_progress, text, to_explorer, tray, viewsite,
     virtual_drop,
 };

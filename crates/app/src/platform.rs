@@ -50,6 +50,28 @@ mod linux;
 mod unported;
 #[cfg(windows)]
 pub(crate) mod windows;
+
+#[cfg(windows)]
+pub(crate) use windows::savebar::Locations as SaveLocations;
+
+/// Own the native companion for the lifetime of the GPUI app.
+#[cfg(windows)]
+pub(crate) struct SaveCompanion(pub(crate) windows::savebar::SaveBar);
+
+#[cfg(windows)]
+impl gpui::Global for SaveCompanion {}
+
+#[cfg(windows)]
+pub(crate) fn start_save_bar(cx: &mut gpui::App) {
+    cx.set_global(SaveCompanion(windows::savebar::SaveBar::start()));
+}
+
+#[cfg(all(windows, test))]
+pub(crate) fn shell_name_order(a: &str, b: &str) -> std::cmp::Ordering {
+    use ::windows::{Win32::UI::Shell::StrCmpLogicalW, core::HSTRING};
+    unsafe { StrCmpLogicalW(&HSTRING::from(a), &HSTRING::from(b)) }.cmp(&0)
+}
+
 /// Where the facades take their names from on systems other than Windows: Linux's port, which
 /// passes on the stand-ins for what it hasn't ported yet, and the stand-ins themselves elsewhere.
 #[cfg(target_os = "linux")]

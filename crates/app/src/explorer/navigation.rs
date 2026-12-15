@@ -948,6 +948,42 @@ pub(crate) fn rebased_path(path: &Path, from: &Path, to: &Path) -> Option<PathBu
     })
 }
 
+/// Rebase a batch in a single pass so that a new name is never matched again in the same batch.
+pub(crate) fn follow_saved_paths(changes: &[(&Path, &Path)], cx: &mut gpui::App) {
+    let Some(store) = crate::settings::SettingsStore::try_global(cx) else {
+        return;
+    };
+    let settings = &store.read(cx).settings;
+    if changes.is_empty()
+        || (settings.path_tags.is_empty()
+            && settings.home_button_folder.is_none()
+            && settings.new_tab_folder.is_none())
+    {
+        return;
+    }
+    store.update(cx, |store, cx| {
+        store.update(
+            |s| {
+                for path in s
+                    .path_tags
+                    .iter_mut()
+                    .map(|row| &mut row.path)
+                    .chain(s.home_button_folder.iter_mut())
+                    .chain(s.new_tab_folder.iter_mut())
+                {
+                    if let Some(new) = changes
+                        .iter()
+                        .find_map(|(from, to)| rebased_path(path, from, to))
+                    {
+                        *path = new;
+                    }
+                }
+            },
+            cx,
+        )
+    });
+}
+
 /// Tab title for a path: its last component, the share name of a UNC root
 /// (`\\wsl.localhost\Ubuntu` -> `Ubuntu`), or the whole path for drive roots.
 fn tab_title_for(path: &Path) -> String {

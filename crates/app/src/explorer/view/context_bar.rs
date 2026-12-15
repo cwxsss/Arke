@@ -40,6 +40,145 @@ fn peer_labels_min() -> gpui::Pixels {
 }
 
 impl Explorer {
+    pub(super) fn render_bottom_search(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        use gpui::Focusable as _;
+        let typed = self.quick_input.read(cx).text().to_owned();
+        let focused = self.quick_input.focus_handle(cx).is_focused(window);
+        let enabled = crate::settings::SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .search_history;
+        let history = self
+            .filter_history_open
+            .then(|| self.filter_history.clone())
+            .unwrap_or_default();
+        let history_open = self.filter_history_open;
+        let input = self.quick_input.clone();
+        let field = div()
+            .id("bottom-search")
+            .debug_selector(|| "bottom-search".to_owned())
+            .key_context("FilterBar")
+            .on_action(cx.listener(Self::filter_to_list))
+            .flex()
+            .items_center()
+            .gap(theme::s_6())
+            .h(theme::h_ctl_sm())
+            .flex_1()
+            .min_w_0()
+            .px(theme::s_8())
+            .rounded(theme::r_4())
+            .border_1()
+            .border_color(crate::components::search_field(focused, !typed.is_empty()).1)
+            .bg(crate::components::search_field(focused, !typed.is_empty()).0)
+            .child(svg().path(Icon::Search.path()).size(theme::icon_sm()))
+            .child(div().flex_1().min_w_0().child(input))
+            .when(!typed.is_empty(), |d| {
+                d.child(
+                    crate::components::IconButton::new(
+                        "bottom-search-clear",
+                        Icon::Close,
+                        t!("a11y.clear_filter"),
+                    )
+                    .size(crate::components::IconButtonSize::Small)
+                    .into_div()
+                    .on_click(cx.listener(
+                        |this, _: &ClickEvent, window, cx| {
+                            this.reset_filter(cx);
+                            window.focus(&this.list_focus, cx);
+                            cx.notify();
+                        },
+                    )),
+                )
+            });
+        let history_button = crate::components::IconButton::new(
+            "bottom-search-history",
+            Icon::History,
+            t!("path.history"),
+        )
+        .size(crate::components::IconButtonSize::Small)
+        .into_div()
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+                this.filter_history_open = !history_open;
+                cx.notify();
+            }),
+        );
+        let clear_history = crate::components::IconButton::new(
+            "bottom-search-history-clear",
+            Icon::Trash,
+            t!("menu.clear_history"),
+        )
+        .size(crate::components::IconButtonSize::Small)
+        .into_div()
+        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.filter_history.clear();
+            this.filter_history_open = false;
+            cx.notify();
+        }));
+        let list = div()
+            .id("bottom-search-history-list")
+            .on_mouse_down_out(cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                this.filter_history_open = false;
+                cx.notify();
+            }))
+            .absolute()
+            .bottom(theme::h_ctl_sm() + theme::s_4())
+            .right_0()
+            .w(theme::scaled_px(260.))
+            .max_h(theme::scaled_px(260.))
+            .overflow_y_scroll()
+            .p(theme::s_6())
+            .rounded(theme::r_8())
+            .bg(theme::paper())
+            .border_1()
+            .border_color(theme::line())
+            .shadow(theme::elev_tooltip())
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .pb(theme::s_4())
+                    .child(t!("menu.clear_history").to_string())
+                    .child(clear_history),
+            )
+            .children(history.into_iter().enumerate().map(|(ix, value)| {
+                let value_for_click = value.clone();
+                div()
+                    .id(("bottom-search-history-row", ix))
+                    .debug_selector(move || format!("bottom-search-history-{ix}"))
+                    .px(theme::s_6())
+                    .py(theme::s_4())
+                    .rounded(theme::r_4())
+                    .hover(|s| s.bg(theme::wash()))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        this.begin_quick_filter(value_for_click.clone(), window, cx);
+                        this.filter_history_open = false;
+                    }))
+                    .child(value)
+            }));
+        div()
+            .id("bottom-search-row")
+            .w(gpui::relative(0.45))
+            .max_w(theme::scaled_px(310.))
+            .relative()
+            .flex()
+            .items_center()
+            .gap(theme::s_4())
+            .px(theme::s_8())
+            .pb(theme::s_4())
+            .when(history_open, |d| d.child(gpui::deferred(list.occlude())))
+            .child(field)
+            .when(enabled, |d| d.child(history_button))
+            .into_any_element()
+    }
+
     /// The search box at `width` (see [`super::super::top_bar`]). At the width of a button it
     /// shows only its magnifier until clicked (or Ctrl+F). Its conditions are tokens before the
     /// text, counted in one when the box is too narrow for them (`search_tokens.rs`).
@@ -725,6 +864,10 @@ impl Explorer {
             more: f32::from(theme::h_ctl_sm() + theme::s_4()),
             info,
         };
+        if self.wide_header() {
+            let room = (window.viewport_size().width - theme::s_16() * 2.).max(px(0.));
+            return fold::row_layout(f32::from(room), f32::from(room * 0.38), &parts);
+        }
         let path = self.path_bar.slot.get();
         if path <= px(0.) {
             let needs = if self.pane.split { 600. } else { 720. };

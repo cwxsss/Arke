@@ -21,6 +21,7 @@ use gpui::{
 use super::dnd::Writable;
 use super::{AppEvent, Explorer, spawn_thread};
 use crate::finish_first::deliver;
+use crate::settings::{NewNameFormat, SettingsStore};
 use crate::shell::WindowRef;
 use crate::shell::{
     ClipboardFiles, FileOp, Landing, OpOutcome, OpProgress, Placed, SettledOp, ShellError, Undo,
@@ -2430,6 +2431,36 @@ impl Explorer {
         self.create_new(NewItem::Folder, None, cx);
     }
 
+    /// Resolve the setting and the local clock once, when the destination is ready.
+    /// Reuse the chosen name for creation, selection, moving and inline rename.
+    fn new_item_name(
+        &self,
+        entries: &[arke_core::Entry],
+        base: &str,
+        extension: Option<&str>,
+        cx: &mut App,
+    ) -> String {
+        let format = SettingsStore::global(cx).read(cx).settings.new_name_format;
+        let dated = if format == NewNameFormat::Plain {
+            None
+        } else {
+            self.services
+                .shell
+                .local_parts(std::time::SystemTime::now())
+                .map(|parts| format.stem(base, parts))
+        };
+        let stem = dated.as_deref().unwrap_or(base);
+        // Only check listed items. The UI thread never queries the file system.
+        let existing: HashSet<String> = entries.iter().map(|e| e.name.to_lowercase()).collect();
+        let taken = |name: &str| existing.contains(name);
+        match extension {
+            None => arke_core::path::unique_name(stem, taken),
+            Some(ext) => {
+                arke_core::path::unique_file_name(stem, ext.trim_start_matches('.'), taken)
+            }
+        }
+    }
+
     /// Creates a new folder or file in the folder shown (`row: None`) or in the expanded tree
     /// folder `row`, picking a name not taken there, then starts renaming it once it appears.
     fn create_new(&mut self, kind: NewItem, row: Option<&Arc<str>>, cx: &mut Context<Self>) {
@@ -2441,23 +2472,11 @@ impl Explorer {
             Some(row) => self.tree_folder(row),
         };
         let Some(listing) = listing else { return };
-        // Only checks listed items (the UI thread doesn't touch the file system). If it collides
-        // with a hidden item, Windows renames it automatically.
-        let existing: HashSet<String> = listing
-            .entries
-            .iter()
-            .map(|e| e.name.to_lowercase())
-            .collect();
-        let name = match kind {
-            NewItem::Folder => {
-                arke_core::path::unique_name(&t!("ops.new_folder_name"), |n| existing.contains(n))
-            }
-            NewItem::TextFile | NewItem::File => {
-                arke_core::path::unique_file_name(&t!("ops.new_text_file_name"), "txt", |n| {
-                    existing.contains(n)
-                })
-            }
+        let (base, ext) = match kind {
+            NewItem::Folder => (t!("ops.new_folder_name"), None),
+            NewItem::TextFile | NewItem::File => (t!("ops.new_text_file_name"), Some("txt")),
         };
+        let name = self.new_item_name(&listing.entries, &base, ext, cx);
         let parent = listing.path.clone();
         // Nested tree rows are named by their path relative to the folder shown.
         let name_arc = arke_core::tree::join(row.map(|r| &**r), &name);
@@ -2586,13 +2605,7 @@ impl Explorer {
         if sources.is_empty() {
             return;
         }
-        let existing: HashSet<String> = model
-            .entries
-            .iter()
-            .map(|e| e.name.to_lowercase())
-            .collect();
-        let name =
-            arke_core::path::unique_name(&t!("ops.new_folder_name"), |n| existing.contains(n));
+        let name = self.new_item_name(&model.entries, &t!("ops.new_folder_name"), None, cx);
         let parent = model.path.clone();
         let name_arc: Arc<str> = Arc::from(name.as_str());
         let follow = OpFollowUp {
@@ -2675,15 +2688,7 @@ impl Explorer {
         let Some(listing) = self.model.as_ref() else {
             return;
         };
-        // Only checks listed items, as for the text document.
-        let existing: HashSet<String> = listing
-            .entries
-            .iter()
-            .map(|e| e.name.to_lowercase())
-            .collect();
-        let name = arke_core::path::unique_file_name(stem, ext.trim_start_matches('.'), |n| {
-            existing.contains(n)
-        });
+        let name = self.new_item_name(&listing.entries, stem, Some(ext), cx);
         let parent = listing.path.clone();
         let name_arc: Arc<str> = Arc::from(name.as_str());
         let follow = OpFollowUp {
@@ -3308,6 +3313,44 @@ impl Explorer {
         }
         if let Some(op) = follow.op.as_deref() {
             let gone = removed_paths(op, &result);
+            if matches!(result, Ok(OpOutcome::Done)) {
+                match op {
+                    FileOp::Rename { path, new_name } => {
+                        super::follow_saved_paths(&[(path, &path.with_file_name(new_name))], cx);
+                    }
+                    FileOp::RenameMany { items } => {
+                        let targets: Vec<_> = items
+                            .iter()
+                            .map(|(path, name)| path.with_file_name(name))
+                            .collect();
+                        let changes: Vec<_> = items
+                            .iter()
+                            .zip(&targets)
+                            .map(|((from, _), to)| (from.as_path(), to.as_path()))
+                            .collect();
+                        super::follow_saved_paths(&changes, cx);
+                    }
+                    _ => {}
+                }
+            }
+            if matches!(op, FileOp::Delete { .. })
+                && !gone.is_empty()
+                && let Some(store) = SettingsStore::try_global(cx)
+                && !store.read(cx).settings.path_tags.is_empty()
+            {
+                store.update(cx, |store, cx| {
+                    store.update(
+                        |s| {
+                            s.path_tags.retain(|row| {
+                                !gone
+                                    .iter()
+                                    .any(|p| arke_core::path::is_within(&row.path, p))
+                            });
+                        },
+                        cx,
+                    )
+                });
+            }
             self.forget_search_hits(&gone, cx);
             // The sidebar's tree drops them now, not when a watcher gets round to it (#914).
             if !gone.is_empty() {

@@ -6,7 +6,7 @@
 GPU 渲染，用 Rust 写成，只有一个小小的 exe。</p>
 
 <p align="center">
-  <a href="https://github.com/Koimsurai/Arke/releases"><img src="https://img.shields.io/github/v/release/Koimsurai/Arke?label=version&color=c2410c" alt="最新版本"></a>
+  <a href="https://github.com/cwxsss/Arke/releases"><img src="https://img.shields.io/github/v/release/cwxsss/Arke?label=version&color=c2410c" alt="最新版本"></a>
   <a href="https://github.com/Koimsurai/Arke/stargazers"><img src="https://img.shields.io/github/stars/Koimsurai/Arke?style=flat&label=stars&color=c2410c" alt="GitHub 星标数"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-c2410c" alt="Windows 10 和 11">
   <a href="#linux-预览版"><img src="https://img.shields.io/badge/Linux-beta-c2410c" alt="Linux 测试版"></a>
@@ -29,19 +29,19 @@ GPU 渲染，用 Rust 写成，只有一个小小的 exe。</p>
 
 ### 下载
 
-| | x64 | ARM64 |
+| | x64 · cwxsss/Arke | ARM64 · 上游版本 |
 | --- | --- | --- |
-| **安装版** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
-| **便携版** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
+| **安装版** | [arke-setup.exe](https://github.com/cwxsss/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
+| **便携版** | [arke.exe](https://github.com/cwxsss/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
 
 不确定选哪个？大多数电脑是 x64。
 
-[所有版本](https://github.com/Koimsurai/Arke/releases) · [Scoop](#安装) · [Linux 预览版](#linux-预览版)
+[所有版本](https://github.com/cwxsss/Arke/releases) · [Scoop](#安装) · [Linux 预览版](#linux-预览版)
 
 </div>
 
 > [!IMPORTANT]
-> Arke 只在 [GitHub Releases](https://github.com/Koimsurai/Arke/releases) 和 [Scoop bucket](https://github.com/Koimsurai/scoop-bucket) 发布，[SourceForge](https://sourceforge.net/projects/arke/) 上有镜像。其他下载站都不是我经营的，上面的文件也和官方版本不一致；`arke-explorer.com` 和 `github.com/arke-file-explorer` [提供的文件带有木马](https://github.com/Koimsurai/Arke/issues/1034)。每个版本都附有 SHA-256 校验值可以核对；官方的 Arke 第一次启动时也不会要求管理员权限。
+> 这是基于 [Koimsurai/Arke](https://github.com/Koimsurai/Arke) 的独立 Windows x64 版本。[查看更新说明](https://github.com/cwxsss/Arke/releases/latest) · [中文更新日志](CHANGELOG.zh-CN.md)。从旧测试版升级请先手动安装一次。ARM64、Scoop 和 Linux 链接指向上游发行版。
 
 <table align="center">
   <tr>

@@ -601,6 +601,11 @@ impl Explorer {
 
     /// Esc: clears the filter first, then the selection.
     pub(super) fn escape(&mut self, _: &Escape, _: &mut Window, cx: &mut Context<Self>) {
+        if self.filter_history_open {
+            self.filter_history_open = false;
+            cx.notify();
+            return;
+        }
         if self.close_view_options(cx) || self.close_sort_options(cx) || self.close_photo_jump(cx) {
             return;
         }
@@ -1215,7 +1220,10 @@ impl Explorer {
         }
         // Taken here, the key is stopped, so Windows doesn't also make it a character for the
         // list's input method handler (`list_ime.rs`): a letter counts once.
-        if self.type_ahead(text, cx) {
+        if text != " " && self.quick_filter_enabled(cx) {
+            self.begin_quick_filter(text.to_owned(), window, cx);
+            cx.stop_propagation();
+        } else if self.type_ahead(text, cx) {
             cx.stop_propagation();
         }
     }

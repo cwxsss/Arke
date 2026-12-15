@@ -2,6 +2,62 @@
 
 use super::*;
 
+/// The setting is read again for each command. The counter follows the formatted
+/// stem, even when the extension is not shown in the rename box.
+#[gpui::test]
+fn new_name_format_applies_before_numbering_and_extension(cx: &mut TestAppContext) {
+    use crate::settings::{NewNameFormat, SettingsStore};
+    let shell = Arc::new(FakeShell::default());
+    *shell.clock.lock() = Some([2026, 12, 5, 8, 3, 7]);
+    let folder = format!("2026-12-05 {}", t!("ops.new_folder_name"));
+    let stem = format!("{}-261205 080307", t!("ops.new_text_file_name"));
+    let (view, cx) = extension_setup(
+        cx,
+        &shell,
+        false,
+        vec![dir(&folder), file(&format!("{stem}.TXT"), 1)],
+    );
+    let set = |cx: &mut VisualTestContext, format| {
+        cx.update(|_, cx| {
+            SettingsStore::global(cx).update(cx, |s, cx| {
+                s.update(
+                    |st| {
+                        st.show_extensions = false;
+                        st.new_name_format = format;
+                    },
+                    cx,
+                )
+            });
+        });
+    };
+    set(cx, NewNameFormat::IsoDatePrefix);
+    cx.simulate_keystrokes("ctrl-shift-n");
+    wait_until(cx, &view, "folder rename", |v| v.renaming.is_some());
+    assert_eq!(
+        renaming(&view, cx).as_deref(),
+        Some(format!("{folder} (2)").as_str())
+    );
+    cx.simulate_keystrokes("escape");
+    set(cx, NewNameFormat::ShortDateTimeSuffix);
+    right_click(&view, cx, None);
+    run_command(&view, cx, MenuCommand::NewTextFile);
+    wait_until(cx, &view, "file rename", |v| v.renaming.is_some());
+    view.update(cx, |v, cx| {
+        let r = v.renaming.as_ref().unwrap();
+        assert_eq!(&*r.name, format!("{stem} (2).txt"));
+        assert_eq!(r.input.read(cx).text(), format!("{stem} (2)"));
+    });
+    cx.simulate_keystrokes("escape");
+    view.update(cx, |v, cx| {
+        v.create_new_of_type("Report", ".docx", crate::shell::NewFill::Empty, true, cx);
+    });
+    wait_until(cx, &view, "template rename", |v| v.renaming.is_some());
+    assert_eq!(
+        renaming(&view, cx).as_deref(),
+        Some("Report-261205 080307.docx")
+    );
+}
+
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn inline_rename_validates_names(cx: &mut TestAppContext) {
@@ -368,6 +424,10 @@ fn slow_second_click_on_the_name_renames(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("a");
     wait(cx);
     assert_eq!(renaming(cx), None, "a key in between");
+    // Typing now filters the folder. Restore all rows before testing the next click.
+    assert_eq!(view.update(cx, |v, _| v.query.clone()), "a");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
 
     // Beside the name, in the same (selected) row.
     cx.simulate_click(gpui::point(a.x + px(420.), a.y), Modifiers::none());
