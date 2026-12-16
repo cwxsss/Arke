@@ -32,9 +32,6 @@ pub(super) const TAB_MIN_W: f32 = 160.;
 /// button shows (U-2-4): its icon and, on the active one, its close button.
 pub(super) const TITLE_TAB_MIN_W: f32 = 56.;
 
-/// The width of a pinned tab on top (logical pixels at 100%).
-pub(super) const PINNED_TAB_W: f32 = 132.;
-
 /// The least room the title bar keeps empty to drag the window by, with the tabs in it: about a
 /// button and a half, enough to grab the window. The tabs take the rest at their normal width
 /// before they shrink.
@@ -337,6 +334,43 @@ impl Workspace {
             .hold
             .get()
             .unwrap_or_else(|| theme::scaled_px(200.))
+    }
+
+    /// The width of the pinned tab `ix` on top (#1513): what its title needs beside the icon and
+    /// the pin, up to a normal tab's width, so a name is whole while the strip has room and the
+    /// pin sits by it. It was a fixed width, which cut a name of ten characters in an empty strip.
+    /// A split tab and a tab being renamed get the normal width.
+    pub(super) fn pinned_tab_width(&self, ix: usize, window: &Window, cx: &App) -> Pixels {
+        let widest = self.unpinned_tab_width();
+        let sidebar = self.sidebar.read(cx);
+        let Some(row) = sidebar.props.tabs.rows.get(ix) else {
+            return widest;
+        };
+        if row.is_split() || sidebar.tab_rename_input(row.id).is_some() {
+            return widest;
+        }
+        let title = row.full_title();
+        let text = if title.is_empty() {
+            Pixels::ZERO
+        } else {
+            let run = gpui::TextRun {
+                len: title.len(),
+                font: theme::ui_font_at(gpui::FontWeight::NORMAL),
+                color: gpui::Hsla::default(),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            // Pinned tabs are drawn in the smaller size (`TabRow` in `render_tab`).
+            window
+                .text_system()
+                .shape_line(title, theme::fs_13(), &[run], None)
+                .width
+        };
+        // As `render_tab` lays a tab out: the padding, the icon, the title between gaps, the pin.
+        let chrome =
+            theme::s_8() * 3. + theme::icon() + theme::s_20() + theme::s_6() + theme::s_2();
+        (text + chrome).clamp(theme::scaled_px(TITLE_TAB_MIN_W), widest)
     }
 
     /// The tab `ix` on top is about to be closed with the mouse: the tabs left keep its width.

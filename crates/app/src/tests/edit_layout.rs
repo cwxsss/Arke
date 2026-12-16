@@ -180,11 +180,21 @@ fn top_favorites_uses_three_rows_and_cancel_restores_the_layout(cx: &mut TestApp
     let path = bounds(cx, "path-bar");
     let search = bounds(cx, "filter-box");
     let favorites = bounds(cx, "top-favorites");
+    let navigation = bounds(cx, "top-navigation");
+    let title_row = bounds(cx, "title-row");
+    let title_gap = navigation.top() - title_row.bottom();
+    let original = ((title_row.size.height - title.size.height)
+        + (navigation.size.height - crate::theme::h_ctl()))
+        / 2.;
     assert!(title.bottom() <= nav.top());
+    assert!(
+        title_gap > px(0.) && (title_gap - original).abs() <= px(0.5),
+        "extra gap {title_gap:?} should equal the existing gap {original:?}"
+    );
     assert!(nav.right() <= path.left() && path.right() <= search.left());
     assert!(path.bottom() <= favorites.top());
     assert!(favorites.bottom() <= bounds(cx, "sidebar-column").top());
-    assert!(favorites.bottom() <= px(104.));
+    assert!(favorites.bottom() <= px(104.) + title_gap);
     assert!(search.size.width <= px(267.));
     assert!(bounds(cx, "sidebar-toggle").right() <= favorites.left());
     assert!(bounds(cx, "sidebar Desktop").top() >= favorites.bottom());
@@ -208,6 +218,47 @@ fn top_favorites_uses_three_rows_and_cancel_restores_the_layout(cx: &mut TestApp
 }
 
 #[gpui::test]
+fn top_favorites_new_folder_uses_the_configured_name_with_a_selection(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(HERE, vec![file("f0.txt", 1), file("f1.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    *shell.clock.lock() = Some([2026, 12, 16, 8, 3, 7]);
+    apply_to_fake_fs(&fs, &shell);
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), HERE);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "folder", loaded(HERE));
+    cx.simulate_resize(size(px(1200.), px(800.)));
+    select_one(cx, &view);
+    assert!(!drawn(cx, "new-folder"));
+    change(cx, |s| {
+        s.tab_layout = TabLayout::Horizontal;
+        s.tab_strip_place = TabStripPlace::TitleBar;
+        s.favorites_top = true;
+        s.new_folder_name = "项目资料".into();
+        s.new_name_format = crate::settings::NewNameFormat::IsoDatePrefix;
+        crate::layout::put_nav_at(s, NavPlace::PaneBar);
+    });
+    select_one(cx, &view);
+    assert!(bounds(cx, "new-folder").right() <= bounds(cx, "sel-open").left());
+    assert!(bounds(cx, "top-favorites").right() <= bounds(cx, "new-folder").left());
+    change(cx, |s| crate::layout::set_hidden(s, Item::NewFolder, true));
+    assert!(!drawn(cx, "new-folder"));
+    change(cx, |s| crate::layout::set_hidden(s, Item::NewFolder, false));
+    cx.simulate_keystrokes("ctrl-a");
+    settle(cx);
+    assert_eq!(view.update(cx, |v, _| v.selection.len()), 2);
+    click(cx, "new-folder");
+    wait_until(cx, &view, "folder rename", |v| v.renaming.is_some());
+    assert_eq!(
+        shell.ops(),
+        [FileOp::NewFolder {
+            parent: PathBuf::from(HERE),
+            name: "2026-12-16 项目资料".to_owned(),
+        }]
+    );
+}
+
+#[gpui::test]
 fn top_favorites_opens_the_pin_the_home_destination_and_custom_tab(cx: &mut TestAppContext) {
     use crate::settings::NewTabAction;
     let fs = FakeFs::new();
@@ -228,8 +279,18 @@ fn top_favorites_opens_the_pin_the_home_destination_and_custom_tab(cx: &mut Test
         s.new_tab_folder = Some(PathBuf::from(r"C:\new"));
         crate::layout::put_nav_at(s, NavPlace::PaneBar);
     });
-    click(cx, "top-favorite-0");
+    let target = bounds(cx, "top-favorite-0");
+    let edge = point(target.center().x, target.top() + px(1.));
+    cx.simulate_click(edge, Modifiers::none());
     wait_until(cx, &view, "favorite", loaded(r"C:\pin"));
+    settle(cx);
+    let target = bounds(cx, "top-favorite-0");
+    let fill = bounds(cx, "top-favorite-highlight-0");
+    assert_eq!(target.size.height, crate::theme::h_ctl());
+    assert_eq!(fill.size.height, crate::theme::h_ctl_sm());
+    assert!((target.center().y - fill.center().y).abs() <= px(0.5));
+    assert!(fill.top() > bounds(cx, "top-navigation").bottom());
+    assert!(fill.bottom() < bounds(cx, "sidebar-column").top());
     click(cx, "nav-home");
     wait_until(cx, &view, "home folder", loaded(r"C:\start"));
     click(cx, "strip-new-tab");
@@ -586,6 +647,7 @@ fn an_empty_sidebar_goes_and_comes_back_to_edit(cx: &mut TestAppContext) {
         for section in [
             SidebarSection::Home,
             SidebarSection::Favorites,
+            SidebarSection::Tags,
             SidebarSection::RecycleBin,
             SidebarSection::Shelf,
             SidebarSection::ThisPc,
@@ -603,6 +665,7 @@ fn an_empty_sidebar_goes_and_comes_back_to_edit(cx: &mut TestAppContext) {
     click(cx, "edit-layout");
     assert!(drawn(cx, "sidebar-column"), "back while editing");
     assert!(drawn(cx, "hidden-section-network"));
+    assert!(drawn(cx, "hidden-section-tags"));
     click(cx, "layout-piece-network");
     assert!(
         current(cx)

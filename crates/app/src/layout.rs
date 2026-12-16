@@ -103,7 +103,8 @@ pub(crate) enum Item {
     Home,
     /// The favorites: their tiles and their list.
     Favorites,
-    /// The Recycle Bin's row, under the favorites as built (#1026).
+    Tags,
+    /// The Recycle Bin's row (#1026).
     RecycleBin,
     /// The Shelf's row and its items, under the Recycle Bin as built; it moves on its own since
     /// 0.13 (#1028).
@@ -140,6 +141,7 @@ impl Region {
             Self::Sidebar => &[
                 Item::Home,
                 Item::Favorites,
+                Item::Tags,
                 Item::RecycleBin,
                 Item::Shelf,
                 Item::ThisPc,
@@ -197,7 +199,7 @@ impl Area {
 
 impl Item {
     /// Every item.
-    pub(crate) const ALL: [Self; 26] = [
+    pub(crate) const ALL: [Self; 27] = [
         Self::Back,
         Self::Forward,
         Self::Refresh,
@@ -219,6 +221,7 @@ impl Item {
         Self::Split,
         Self::Home,
         Self::Favorites,
+        Self::Tags,
         Self::RecycleBin,
         Self::Shelf,
         Self::ThisPc,
@@ -250,6 +253,7 @@ impl Item {
             Self::Split => "split",
             Self::Home => "home",
             Self::Favorites => "favorites",
+            Self::Tags => "tags",
             Self::RecycleBin => "recycle_bin",
             Self::Shelf => "shelf",
             Self::ThisPc => "this_pc",
@@ -277,6 +281,7 @@ impl Item {
             }
             Self::Home
             | Self::Favorites
+            | Self::Tags
             | Self::RecycleBin
             | Self::Shelf
             | Self::ThisPc
@@ -324,6 +329,7 @@ impl Item {
             Self::Split => t!("layout.split"),
             Self::Home => t!("home.title"),
             Self::Favorites => t!("sidebar.favorites"),
+            Self::Tags => t!("sidebar.tags"),
             Self::RecycleBin => t!("recycle.title"),
             Self::Shelf => t!("shelf.title"),
             Self::ThisPc => t!("sidebar.this_pc"),
@@ -337,6 +343,7 @@ impl Item {
         Some(match self {
             Self::Home => SidebarSection::Home,
             Self::Favorites => SidebarSection::Favorites,
+            Self::Tags => SidebarSection::Tags,
             Self::RecycleBin => SidebarSection::RecycleBin,
             Self::Shelf => SidebarSection::Shelf,
             Self::ThisPc => SidebarSection::ThisPc,
@@ -350,6 +357,7 @@ impl Item {
         match section {
             SidebarSection::Home => Self::Home,
             SidebarSection::Favorites => Self::Favorites,
+            SidebarSection::Tags => Self::Tags,
             SidebarSection::RecycleBin => Self::RecycleBin,
             SidebarSection::Shelf => Self::Shelf,
             SidebarSection::ThisPc => Self::ThisPc,
@@ -955,6 +963,7 @@ mod tests {
             [
                 "home",
                 "favorites",
+                "tags",
                 "recycle_bin",
                 "shelf",
                 "this_pc",

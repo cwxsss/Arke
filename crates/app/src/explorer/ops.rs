@@ -6,6 +6,7 @@
 //! items get selected as they appear.
 
 use rust_i18n::t;
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
@@ -24,7 +25,8 @@ use crate::finish_first::deliver;
 use crate::settings::{NewNameFormat, SettingsStore};
 use crate::shell::WindowRef;
 use crate::shell::{
-    ClipboardFiles, FileOp, Landing, OpOutcome, OpProgress, Placed, SettledOp, ShellError, Undo,
+    ClipboardFiles, FileOp, ItemFailure, Landing, OpOutcome, OpProgress, Placed, SettledOp,
+    ShellError, Undo,
 };
 use crate::text_input::{InputEvent, TextInput};
 
@@ -699,7 +701,7 @@ impl JobEnv {
                 ),
             }
         }
-        let _turn = if op.listed() {
+        let turn = if op.listed() {
             match self.op_turn(op, progress) {
                 Ok(turn) => Some(turn),
                 Err(outcome) => return (Ok(outcome), None, false, None, None),
@@ -708,7 +710,7 @@ impl JobEnv {
             None
         };
         if !matches!(op, FileOp::Copy { .. } | FileOp::Move { .. }) {
-            let (result, undo) = self.shell.file_op_tracked(op, self.owner, progress);
+            let (result, undo) = self.run_in_place(op, progress);
             return (result, undo, false, None, None);
         }
         // Once its turn has come, so what it reads is what the destination holds when it runs.
@@ -720,6 +722,9 @@ impl JobEnv {
             }
             Err(outcome) => return (Ok(outcome), None, false, None, None),
         };
+        if let Some(turn) = &turn {
+            turn.makes(&settled);
+        }
         let (result, undo) = self.shell.file_op_settled(&settled, self.owner, progress);
         let result = self.verified(&settled, remote, result, undo.as_ref(), progress);
         // Looked into only when items failed: nothing more to do otherwise.
@@ -733,6 +738,54 @@ impl JobEnv {
         };
         let names = landed(&settled, created);
         (result, undo, false, Some(names), lossy)
+    }
+
+    /// Runs an operation that is neither a copy nor a move. Of a rename, the folders a running
+    /// copy or move is still putting items into are left out and reported as still in use
+    /// ([`crate::op_queue::is_being_filled`]). Background thread.
+    fn run_in_place(
+        &self,
+        op: &FileOp,
+        progress: &Arc<OpProgress>,
+    ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
+        let renamed: Vec<&PathBuf> = match op {
+            FileOp::Rename { path, .. } => vec![path],
+            FileOp::RenameMany { items } => items.iter().map(|(path, _)| path).collect(),
+            _ => Vec::new(),
+        };
+        let busy: Vec<PathBuf> = renamed
+            .into_iter()
+            .filter(|path| crate::op_queue::is_being_filled(&*self.fs, path))
+            .cloned()
+            .collect();
+        if busy.is_empty() {
+            return self.shell.file_op_tracked(op, self.owner, progress);
+        }
+        log::info!("not renamed, still being copied into: {busy:?}");
+        let rest: Vec<(PathBuf, String)> = match op {
+            FileOp::RenameMany { items } => items
+                .iter()
+                .filter(|(path, _)| !busy.contains(path))
+                .cloned()
+                .collect(),
+            _ => Vec::new(),
+        };
+        let (result, undo) = if rest.is_empty() {
+            (Ok(OpOutcome::Done), None)
+        } else {
+            let rest = FileOp::RenameMany { items: rest };
+            self.shell.file_op_tracked(&rest, self.owner, progress)
+        };
+        let mut failed: Vec<ItemFailure> = busy.into_iter().map(still_busy).collect();
+        let result = match result {
+            Ok(OpOutcome::Done) => Err(ShellError::Items { failed }),
+            Err(ShellError::Items { failed: others }) => {
+                failed.extend(others);
+                Err(ShellError::Items { failed })
+            }
+            other => other,
+        };
+        (result, undo)
     }
 
     /// `result` of a settled copy, with the copies read back and compared with their sources
@@ -765,10 +818,11 @@ impl JobEnv {
         progress: &Arc<OpProgress>,
     ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let _turn = match self.op_turn(&settled.op, progress) {
+            let turn = match self.op_turn(&settled.op, progress) {
                 Ok(turn) => turn,
                 Err(outcome) => return (Ok(outcome), None),
             };
+            turn.makes(settled);
             let remote = op_paths(&settled.op)
                 .iter()
                 .any(|p| arke_core::remote::is_remote(p));
@@ -790,7 +844,7 @@ impl JobEnv {
         earlier: &[(super::conflicts::Conflict, super::conflicts::Choice)],
     ) -> (Result<OpOutcome, ShellError>, Option<Vec<Arc<str>>>) {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let _turn = match self.op_turn(op, progress) {
+            let turn = match self.op_turn(op, progress) {
                 Ok(turn) => turn,
                 Err(outcome) => return (Ok(outcome), None),
             };
@@ -802,6 +856,7 @@ impl JobEnv {
             } else {
                 SettledOp::plain(op.clone())
             };
+            turn.makes(&settled);
             let result = self.shell.file_op_elevated(&settled, self.owner, progress);
             (result, Some(landed(&settled, &[])))
         }))
@@ -923,6 +978,15 @@ fn move_virtual_drop(
         (Ok(OpOutcome::Done), Some(failed)) => Err(failed.into()),
         (result, _) => result,
     }
+}
+
+/// The failure of an item something is still at work on: it can be tried again in a moment.
+pub(crate) fn still_busy(path: PathBuf) -> ItemFailure {
+    ItemFailure::new(
+        path,
+        arke_core::failure::FailReason::StillBusy,
+        String::new(),
+    )
 }
 
 /// The error a job reports when its thread panicked (logged by the panic hook).
@@ -1784,7 +1848,23 @@ impl Explorer {
         let (job, progress) = self.track_op(op.verb(), op.subject(), true, cx);
         spawn_thread("transfer", move || {
             let verb = op.verb();
-            let (result, undo, handed_off, landed, lossy) = env.run(&op, &progress);
+            // Dropped files the program they come from is still writing are waited for first.
+            let sources: &[PathBuf] = match &op {
+                FileOp::Copy { sources, .. } | FileOp::Move { sources, .. } => sources,
+                _ => &[],
+            };
+            let dropped = super::dnd::settle(sources, &progress);
+            let (result, undo, handed_off, landed, lossy) = if dropped.is_some() {
+                env.run(&op, &progress)
+            } else {
+                (Ok(OpOutcome::Cancelled), None, false, None, None)
+            };
+            let result = match (dropped, &landed, &arrive) {
+                (Some(dropped), Some(names), Some((dest, _))) if !handed_off => {
+                    dropped.checked(result, sources, dest, names)
+                }
+                _ => result,
+            };
             if !writable.is_empty()
                 && matches!(result, Ok(OpOutcome::Done))
                 && let (Some(names), Some((dest, _))) = (&landed, &arrive)
@@ -2436,20 +2516,24 @@ impl Explorer {
     fn new_item_name(
         &self,
         entries: &[arke_core::Entry],
-        base: &str,
-        extension: Option<&str>,
+        file: Option<(&str, &str)>,
         cx: &mut App,
     ) -> String {
-        let format = SettingsStore::global(cx).read(cx).settings.new_name_format;
+        let settings = &SettingsStore::global(cx).read(cx).settings;
+        let format = settings.new_name_format;
+        let (base, extension) = match file {
+            Some((stem, ext)) => (Cow::Borrowed(stem), Some(ext)),
+            None => (settings.folder_base(), None),
+        };
         let dated = if format == NewNameFormat::Plain {
             None
         } else {
             self.services
                 .shell
                 .local_parts(std::time::SystemTime::now())
-                .map(|parts| format.stem(base, parts))
+                .map(|parts| format.stem(&base, parts))
         };
-        let stem = dated.as_deref().unwrap_or(base);
+        let stem = dated.as_deref().unwrap_or(&base);
         // Only check listed items. The UI thread never queries the file system.
         let existing: HashSet<String> = entries.iter().map(|e| e.name.to_lowercase()).collect();
         let taken = |name: &str| existing.contains(name);
@@ -2472,11 +2556,14 @@ impl Explorer {
             Some(row) => self.tree_folder(row),
         };
         let Some(listing) = listing else { return };
-        let (base, ext) = match kind {
-            NewItem::Folder => (t!("ops.new_folder_name"), None),
-            NewItem::TextFile | NewItem::File => (t!("ops.new_text_file_name"), Some("txt")),
+        let name = match kind {
+            NewItem::Folder => self.new_item_name(&listing.entries, None, cx),
+            NewItem::TextFile | NewItem::File => self.new_item_name(
+                &listing.entries,
+                Some((&t!("ops.new_text_file_name"), "txt")),
+                cx,
+            ),
         };
-        let name = self.new_item_name(&listing.entries, &base, ext, cx);
         let parent = listing.path.clone();
         // Nested tree rows are named by their path relative to the folder shown.
         let name_arc = arke_core::tree::join(row.map(|r| &**r), &name);
@@ -2605,7 +2692,7 @@ impl Explorer {
         if sources.is_empty() {
             return;
         }
-        let name = self.new_item_name(&model.entries, &t!("ops.new_folder_name"), None, cx);
+        let name = self.new_item_name(&model.entries, None, cx);
         let parent = model.path.clone();
         let name_arc: Arc<str> = Arc::from(name.as_str());
         let follow = OpFollowUp {
@@ -2688,7 +2775,7 @@ impl Explorer {
         let Some(listing) = self.model.as_ref() else {
             return;
         };
-        let name = self.new_item_name(&listing.entries, stem, Some(ext), cx);
+        let name = self.new_item_name(&listing.entries, Some((stem, ext)), cx);
         let parent = listing.path.clone();
         let name_arc: Arc<str> = Arc::from(name.as_str());
         let follow = OpFollowUp {

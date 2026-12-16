@@ -17,7 +17,7 @@ use gpui::{App, Context, SharedString, Window};
 use rust_i18n::t;
 
 use super::Workspace;
-use super::sidebar::{SidebarAction, SidebarRow};
+use super::sidebar::{Sidebar, SidebarAction, SidebarRow};
 use crate::key_reorder::KeyMove;
 use crate::layout::{self, Area, EditLayout, Item, Region};
 use crate::settings::{NavPlace, SettingsStore};
@@ -229,15 +229,23 @@ pub(super) fn nav_item_menu(item: Item, cx: &App) -> Vec<SidebarRow> {
 
 /// The sidebar's sections drawn now, in their order: those shown, and the tabs while they are in
 /// the sidebar.
-pub(super) fn sidebar_shown(cx: &App) -> Vec<Item> {
+pub(super) fn sidebar_shown(sidebar: &Sidebar, cx: &App) -> Vec<Item> {
     let Some(store) = SettingsStore::try_global(cx) else {
         return Vec::new();
     };
     let vertical = !Workspace::horizontal_tabs(cx);
     let s = &store.read(cx).settings;
+    let top = sidebar.toggle_in_header(cx);
     layout::order(Region::Sidebar, s)
         .into_iter()
-        .filter(|item| !layout::is_hidden(*item, s) && (*item != Item::Tabs || vertical))
+        .filter(|item| !layout::is_hidden(*item, s))
+        .filter(|item| match item {
+            Item::Tabs => vertical,
+            Item::Home => !top,
+            Item::Favorites if top => !sidebar.locations(cx).is_empty(),
+            Item::Favorites => !s.pinned.is_empty() || !s.tiles(sidebar.places(cx)).is_empty(),
+            _ => true,
+        })
         .collect()
 }
 

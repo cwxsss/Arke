@@ -39,6 +39,12 @@ fn usage_bar_h() -> gpui::Pixels {
     crate::theme::scaled_px(2.)
 }
 
+/// What a row draws beside its name, apart from its indent: the padding at both ends, the chevron,
+/// the icon and the gaps between them.
+fn row_chrome() -> Pixels {
+    theme::s_4() * 4. + theme::s_20() + theme::icon() + theme::s_8()
+}
+
 /// How much taller a drive's row is than a folder's: room for the usage bar under its name.
 fn drive_row_extra() -> gpui::Pixels {
     theme::s_6()
@@ -224,6 +230,17 @@ impl Tree {
 }
 
 impl Sidebar {
+    /// The whole `label` for the tooltip of a row that cuts it off (#1672), `None` for a name
+    /// that fits. `indent`: how far the row is indented. Measured as the tiles' names are, in the
+    /// width the places list had last frame, so it costs one line's measure per row, not a layout.
+    fn cut_off_tip(&self, label: &str, indent: Pixels, cx: &App) -> Option<SharedString> {
+        let room = self.places_width() - indent - row_chrome();
+        cx.text_system()
+            .line_wrapper(theme::ui_font_at(gpui::FontWeight::NORMAL), theme::fs_14())
+            .should_truncate_line(label, room, "", gpui::TruncateFrom::End)
+            .map(|_| SharedString::from(label.to_owned()))
+    }
+
     /// Expands or collapses a folder of the tree under the favorites (`favorite`) or under This
     /// PC; either way the folder is the user's now, which following the current folder no longer
     /// closes. Returns whether it opened without its subfolders listed yet.
@@ -380,6 +397,13 @@ impl Sidebar {
         // A drive: what the number on the right is, as File Explorer's navigation pane tells.
         let space_tip = space.as_ref().map(|s| s.bytes);
         let indent = tree_indent() * depth as f32;
+        // A name the row cuts off shows whole on hover (#1672); a drive's row has its space there,
+        // and a name being typed is covered by the box.
+        let cut_tip = if space.is_none() && renaming.is_none() {
+            self.cut_off_tip(&label, indent, cx)
+        } else {
+            None
+        };
         let key = tree_key(favorite, depth, path);
         if !here
             && let Some(current) = current
@@ -512,7 +536,8 @@ impl Sidebar {
                         );
                         cx.new(|_| Tooltip(text.into_owned().into())).into()
                     })
-                });
+                })
+                .when_some(cut_tip, |d, tip| d.tooltip(crate::workspace::tooltip(tip)));
         // Only made while the keyboard is in the sidebar or a screen reader is attached.
         let at = shared;
         let row_menu = Rc::clone(&at);
@@ -606,6 +631,12 @@ impl Sidebar {
         let shared: Rc<Path> = Rc::from(path);
         let (open, middle, menu_path) =
             (Rc::clone(&shared), Rc::clone(&shared), Rc::clone(&shared));
+        // A name the row cuts off shows whole on hover (#1672).
+        let cut_tip = if renaming.is_none() {
+            self.cut_off_tip(&label, Pixels::ZERO, cx)
+        } else {
+            None
+        };
         let row = div()
             .id(key.clone())
             .a11y_lazy(gpui::Role::TreeItem, || label.clone())
@@ -657,7 +688,8 @@ impl Sidebar {
                         position: e.position,
                     });
                 }),
-            );
+            )
+            .when_some(cut_tip, |d, tip| d.tooltip(crate::workspace::tooltip(tip)));
         let at = shared;
         self.nav_row(
             row,

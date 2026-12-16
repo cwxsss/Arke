@@ -46,9 +46,18 @@ impl Properties {
             path: from,
             new_name: typed,
         };
+        let busy = row.path.clone();
         let shell = Arc::clone(&self.services.shell);
+        let fs = Arc::clone(&self.services.fs);
         let tx = self.tx.clone();
         spawn_thread("properties-rename", move || {
+            // A folder being copied into keeps its name until that is done, as in the list.
+            if crate::op_queue::is_being_filled(&*fs, &busy) {
+                let why = crate::shell::failure_text(&crate::explorer::ops::still_busy(busy));
+                let result = Err(why);
+                let _ = tx.send(Msg::Renamed { op, to, result });
+                return;
+            }
             let (result, undo) = shell.file_op_undoable(&op, None);
             let result = match result {
                 Ok(OpOutcome::Done) => Ok(undo),

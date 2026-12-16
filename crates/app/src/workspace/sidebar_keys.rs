@@ -591,7 +591,7 @@ impl Workspace {
         // A section's heading: the section moves among the ones drawn (R-2), the keyboard stays
         // on its heading, and screen readers are told where it went ("Network, 3 of 5").
         if let Some(section) = row.section {
-            let shown = super::arrange::sidebar_shown(cx);
+            let shown = super::arrange::sidebar_shown(self.sidebar.read(cx), cx);
             let mut moved = None;
             SettingsStore::global(cx).update(cx, |s, cx| {
                 s.update(

@@ -87,6 +87,7 @@ pub(in crate::workspace) const fn item_icon(item: Item) -> Icon {
         Item::Split => Icon::Split,
         Item::Home => Icon::KfHome,
         Item::Favorites => Icon::Pin,
+        Item::Tags => Icon::Tag,
         Item::Shelf => Icon::Shelf,
         Item::ThisPc => Icon::Drive,
         Item::Network => Icon::NetDrive,
@@ -112,7 +113,10 @@ impl Scene {
     const ALL: [Self; 4] = [Self::All, Self::Plain, Self::Selected, Self::Split];
 
     /// Whether the pane bar draws `item` in this state.
-    const fn shows(self, item: Item) -> bool {
+    const fn shows(self, item: Item, favorites_top: bool) -> bool {
+        if favorites_top && matches!((self, item), (Self::Selected, Item::NewFolder)) {
+            return true;
+        }
         let folder = matches!(item, Item::Paste | Item::NewFolder);
         let selection = matches!(
             item,
@@ -332,7 +336,7 @@ fn drawn_among(item: Item, s: &Settings, scene: Scene) -> Vec<Item> {
     let vertical = s.tab_layout == TabLayout::Vertical;
     layout::order(region, s)
         .into_iter()
-        .filter(|i| scene.shows(*i) && (*i != Item::Tabs || vertical))
+        .filter(|i| scene.shows(*i, s.favorites_top) && (*i != Item::Tabs || vertical))
         .collect()
 }
 
@@ -349,7 +353,7 @@ impl Arrangement {
         let bar = |region| {
             layout::order(region, s)
                 .into_iter()
-                .filter(|i| scene.shows(*i))
+                .filter(|i| scene.shows(*i, s.favorites_top))
                 .collect()
         };
         Self {
@@ -2585,6 +2589,15 @@ mod tests {
             ]
         );
         assert!(!selected.tools.contains(&Item::Sync));
+        let top = Settings {
+            favorites_top: true,
+            ..Settings::default()
+        };
+        assert!(
+            Arrangement::of(&top, Scene::Selected)
+                .actions
+                .contains(&Item::NewFolder)
+        );
         let split = Arrangement::of(&s, Scene::Split);
         assert!(split.actions.contains(&Item::Peer) && split.tools.contains(&Item::Compare));
         assert_eq!(Arrangement::of(&s, Scene::All).actions.len(), 8);

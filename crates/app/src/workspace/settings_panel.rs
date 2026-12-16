@@ -192,6 +192,7 @@ pub(crate) struct SettingsPanel {
     menu_rows: super::menuprefs::RowKeys,
     /// About › Updates: the download route (`update_route.rs`).
     route_input: Entity<TextInput>,
+    folder_name_input: Entity<TextInput>,
     /// The external copy and preview programs' command lines (`external.rs`).
     copy_input: Entity<TextInput>,
     preview_input: Entity<TextInput>,
@@ -796,6 +797,18 @@ impl SettingsPanel {
             input
         });
         subscriptions.push(cx.subscribe_in(&route_input, window, Self::on_route_input));
+        let folder_name_input = cx.new(|cx| {
+            let mut input = TextInput::new(t!("ops.new_folder_name").into_owned(), cx).key_stop();
+            input.set_text(settings.new_folder_name.clone(), cx);
+            input
+        });
+        subscriptions.push(cx.subscribe_in(
+            &folder_name_input,
+            window,
+            |this, input, event, window, cx| {
+                this.on_text_setting(input, event, |s| &mut s.new_folder_name, window, cx);
+            },
+        ));
         let copy_input = cx.new(|cx| {
             let mut input = TextInput::new(files::COPY_PLACEHOLDER.to_owned(), cx).key_stop();
             input.set_text(settings.external_copy.clone(), cx);
@@ -805,7 +818,7 @@ impl SettingsPanel {
             &copy_input,
             window,
             |this, input, event, window, cx| {
-                this.on_command_input(input, event, |s| &mut s.external_copy, window, cx);
+                this.on_text_setting(input, event, |s| &mut s.external_copy, window, cx);
             },
         ));
         let preview_input = cx.new(|cx| {
@@ -817,7 +830,7 @@ impl SettingsPanel {
             &preview_input,
             window,
             |this, input, event, window, cx| {
-                this.on_command_input(input, event, |s| &mut s.external_preview, window, cx);
+                this.on_text_setting(input, event, |s| &mut s.external_preview, window, cx);
             },
         ));
         let switch_input = cx.new(|cx| {
@@ -829,7 +842,7 @@ impl SettingsPanel {
             &switch_input,
             window,
             |this, input, event, window, cx| {
-                this.on_command_input(input, event, |s| &mut s.external_preview_switch, window, cx);
+                this.on_text_setting(input, event, |s| &mut s.external_preview_switch, window, cx);
             },
         ));
         let tag_inputs = settings
@@ -908,6 +921,7 @@ impl SettingsPanel {
             app_input,
             menu_rows: super::menuprefs::RowKeys::default(),
             route_input,
+            folder_name_input,
             copy_input,
             preview_input,
             switch_input,

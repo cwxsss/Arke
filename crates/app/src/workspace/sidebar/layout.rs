@@ -254,6 +254,7 @@ impl Sidebar {
         let shelf_hidden = settings.is_hidden(SidebarSection::Shelf);
         let recycle_hidden = settings.is_hidden(SidebarSection::RecycleBin);
         let favorites_hidden = settings.is_hidden(SidebarSection::Favorites);
+        let tags_hidden = settings.is_hidden(SidebarSection::Tags);
         // Whether the favorites draw a list of folder rows (not just tiles, or a heading folded).
         let favorites_top = settings.favorites_top;
         let favorites_listed = !favorites_top
@@ -269,6 +270,7 @@ impl Sidebar {
         // The section drawn last: the Recycle Bin and the Shelf right under the favorites read as
         // theirs, without a rule between, as before they were sections of their own (#1026).
         let mut last: Option<Item> = None;
+        let mut indented = false;
         for section in sections {
             starts.push((*section, items.len()));
             let drawn_before = items.len();
@@ -278,7 +280,6 @@ impl Sidebar {
             // Their icon lines up with the favorites' rows (after a tree chevron's room) only
             // under a list of them; as a section of their own, with Home's and the headings'
             // (#1028).
-            let indented = under_favorites && favorites_listed;
             match section {
                 Item::Home => {
                     if let Some(row) = self.render_home_button(true, cx) {
@@ -306,8 +307,17 @@ impl Sidebar {
                         self.render_locations(current, &mut items, cx);
                     }
                     pins_end = Some(items.len());
-                    if !editing && !favorites_hidden {
-                        items.extend(self.render_tag_rows(cx));
+                }
+                Item::Tags => {
+                    if tags_hidden {
+                        if editing {
+                            items.push(hidden_section_row(Item::Tags));
+                        }
+                    } else {
+                        if rule {
+                            items.push(section_rule(section_id(SidebarSection::Tags).0));
+                        }
+                        self.render_tag_rows(&mut items, cx);
                     }
                 }
                 Item::RecycleBin => {
@@ -380,6 +390,9 @@ impl Sidebar {
             }
             if items.len() > drawn_before {
                 last = Some(*section);
+                if !matches!(section, Item::RecycleBin | Item::Shelf) {
+                    indented = *section == Item::Favorites && favorites_listed;
+                }
             }
         }
         // Under the favorites, rows move with them: a row more or less in the list moves them all.
@@ -444,7 +457,7 @@ impl Sidebar {
             .on_mouse_down(
                 MouseButton::Right,
                 self.on_window(|this, e: &MouseDownEvent, _, cx| {
-                    let items = Workspace::tabs_heading_menu(cx);
+                    let items = this.tabs_heading_menu(cx);
                     this.open_sidebar_menu(e.position, items, cx);
                 }),
             )
@@ -498,7 +511,7 @@ impl Sidebar {
                 // Ctrl+Tab.
                 open: Rc::new(|_, _, _| {}),
                 expand: None,
-                menu: Some(Rc::new(|_, cx| Workspace::tabs_heading_menu(cx))),
+                menu: Some(Rc::new(|ws, cx| ws.tabs_heading_menu(cx))),
                 pin: None,
                 section: Some(Item::Tabs),
             },

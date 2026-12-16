@@ -333,7 +333,7 @@ impl Workspace {
             div()
                 .id("split-drop-zone")
                 .absolute()
-                .top(Self::top_rows_height(cx))
+                .top(self.top_rows_height(cx))
                 .bottom(theme::paper_gap())
                 .right(theme::paper_gap())
                 .w((self.panes_width_hint() - theme::paper_gap()) / 2.)

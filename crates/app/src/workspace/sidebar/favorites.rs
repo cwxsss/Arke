@@ -547,6 +547,7 @@ impl Sidebar {
             ),
         ];
         menu.extend(super::sections::section_menu(
+            self,
             SidebarSection::RecycleBin,
             cx,
         ));
@@ -752,17 +753,32 @@ impl Workspace {
                 let menu = path.clone();
                 let edit = self.sidebar.read(cx).favorite_rename_box(&path);
                 let selected = current.as_ref() == Some(&path);
+                // Inset the highlight without reducing the clickable area or moving the label.
+                let inset = (theme::h_ctl() - theme::h_ctl_sm()) / 2.;
+                let highlight = div()
+                    .debug_selector(move || format!("top-favorite-highlight-{ix}"))
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .top(inset)
+                    .bottom(inset)
+                    .rounded(theme::r_8())
+                    .when(selected, |d| d.bg(theme::signal_tint()))
+                    .when(edit.is_none(), |d| {
+                        d.group_hover("top-favorite", |style| style.bg(theme::wash_strong()))
+                    });
                 let item = div()
                     .id(("top-favorite", ix))
                     .debug_selector(move || format!("top-favorite-{ix}"))
+                    .group("top-favorite")
+                    .relative()
                     .flex()
                     .flex_none()
                     .items_center()
                     .gap(theme::s_6())
                     .px(theme::s_8())
-                    .rounded(theme::r_8())
                     .h(theme::h_ctl())
-                    .when(selected, |d| d.bg(theme::signal_tint()))
+                    .child(highlight)
                     .child(
                         svg()
                             .path(icon.path())
@@ -778,7 +794,6 @@ impl Workspace {
                         .into_any_element();
                 }
                 item.cursor_pointer()
-                    .hover(|style| style.bg(theme::wash_strong()))
                     .tooltip_below(path.display().to_string())
                     .on_mouse_down(
                         MouseButton::Right,

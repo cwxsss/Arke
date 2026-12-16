@@ -489,6 +489,25 @@ fn a_long_name_stays_on_its_tile(cx: &mut TestAppContext) {
     assert!(!drawn(cx, "favorite-row-1"), "not a row");
 }
 
+/// #1672: a name of the sidebar's list that is cut off has its whole name on hover, as a tile has
+/// its path; a name that fits has no tooltip.
+#[gpui::test]
+fn a_cut_off_name_in_the_sidebar_shows_whole_on_hover(cx: &mut TestAppContext) {
+    const LONG_ROW: &str = "Quarterly reports for the board of directors and its committees 2026";
+    let (_ws, cx) = window(cx);
+    change(cx, |st| st.pinned = vec![p(LONG_ROW), p("a")]);
+    refresh(cx);
+    let cut = bounds(cx, &format!("sidebar {LONG_ROW}"));
+    hover_for_tooltip(cx, cut.center());
+    assert!(drawn(cx, "tooltip-card"), "the whole name, on hover");
+    cx.simulate_mouse_move(point(px(900.), px(600.)), None, Modifiers::none());
+    refresh(cx);
+    assert!(!drawn(cx, "tooltip-card"), "gone with the pointer");
+    let fits = bounds(cx, "sidebar a");
+    hover_for_tooltip(cx, fits.center());
+    assert!(!drawn(cx, "tooltip-card"), "a name that fits has none");
+}
+
 /// #1045: F2 right after clicking a favorite renames the favorite, as File Explorer renames the
 /// navigation pane's item just clicked; with a file selected in the list, F2 renames the file.
 #[gpui::test]

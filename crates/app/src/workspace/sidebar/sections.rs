@@ -140,10 +140,10 @@ impl Sidebar {
             // #465), as a right click elsewhere on the sidebar does.
             .on_mouse_down(
                 MouseButton::Right,
-                cx.listener(move |_, e: &MouseDownEvent, _, cx| {
+                cx.listener(move |this, e: &MouseDownEvent, _, cx| {
                     // Taken here, as opening the menu took it: the press is this heading's.
                     cx.stop_propagation();
-                    let items = section_menu(section, cx);
+                    let items = section_menu(this, section, cx);
                     cx.emit(SidebarEvent::OpenMenu {
                         position: e.position,
                         items,
@@ -225,6 +225,7 @@ pub(super) fn section_id(section: SidebarSection) -> (&'static str, SharedString
         SidebarSection::Home => ("open-home", t!("home.title")),
         // Kept from when the heading only labelled the pinned list.
         SidebarSection::Favorites => ("pin-list-label", t!("sidebar.favorites")),
+        SidebarSection::Tags => ("tags-heading", t!("sidebar.tags")),
         SidebarSection::ThisPc => ("this-pc-header", t!("sidebar.this_pc")),
         SidebarSection::Network => ("network-header", t!("sidebar.network")),
         // The Shelf's row, not a heading; the name is what the menu of the empty space lists.
@@ -241,6 +242,7 @@ const fn section_icon(section: SidebarSection) -> Icon {
     match section {
         SidebarSection::Home => Icon::KfHome,
         SidebarSection::Favorites => Icon::Pin,
+        SidebarSection::Tags => Icon::Tag,
         SidebarSection::ThisPc => Icon::Drive,
         SidebarSection::Network => Icon::Globe,
         SidebarSection::Shelf => Icon::Shelf,
@@ -260,7 +262,9 @@ fn heading_row(section: SidebarSection, collapsed: bool) -> NavRow {
                 this.toggle_section(section, cx);
             }
         })),
-        menu: Some(Rc::new(move |_, cx| section_menu(section, cx))),
+        menu: Some(Rc::new(move |ws, cx| {
+            section_menu(ws.sidebar.read(cx), section, cx)
+        })),
         pin: None,
         section: Some(Item::of_section(section)),
     }
@@ -269,13 +273,17 @@ fn heading_row(section: SidebarSection, collapsed: bool) -> NavRow {
 /// The menu of a section's heading (or Home's row, or the Shelf's): Hide, Move up and Move down
 /// where it can (R-2), then the menu of the sidebar's empty space, so a hidden section can be
 /// brought back from any heading (#465).
-pub(in crate::workspace) fn section_menu(section: SidebarSection, cx: &App) -> Vec<SidebarRow> {
-    item_menu(Item::of_section(section), cx)
+pub(in crate::workspace) fn section_menu(
+    sidebar: &Sidebar,
+    section: SidebarSection,
+    cx: &App,
+) -> Vec<SidebarRow> {
+    item_menu(sidebar, Item::of_section(section), cx)
 }
 
 /// [`section_menu`] for any of the sidebar's sections, the tabs too.
-pub(in crate::workspace) fn item_menu(item: Item, cx: &App) -> Vec<SidebarRow> {
-    let shown = arrange::sidebar_shown(cx);
+pub(in crate::workspace) fn item_menu(sidebar: &Sidebar, item: Item, cx: &App) -> Vec<SidebarRow> {
+    let shown = arrange::sidebar_shown(sidebar, cx);
     let mut items = Vec::new();
     // The Favorites heading offers the compact list that was there all along but hard to find
     // (#924, #829, #522): every favorite a row, checked while they are.

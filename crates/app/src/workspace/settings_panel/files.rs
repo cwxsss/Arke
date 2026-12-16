@@ -91,15 +91,20 @@ on_off_row!(
 
 /// Show the pattern in the dropdown and concrete examples underneath the setting.
 pub(super) fn new_name_format(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
-    let sample = t!("settings.new_name_format_sample");
+    let sample = match p.s.custom_folder_name() {
+        Ok(Some(name)) => Cow::Borrowed(name),
+        _ => t!("settings.new_name_format_sample"),
+    };
     let options = NewNameFormat::ALL.map(|format| (format, Cow::Owned(format.pattern(&sample))));
     let current = p.s.new_name_format;
     let desc = match p.panel.shell.local_parts(std::time::SystemTime::now()) {
-        Some(parts) if current != NewNameFormat::Plain => Cow::Owned(format!(
-            "{} · {}.txt",
-            current.stem(&t!("ops.new_folder_name"), parts),
-            current.stem(&t!("ops.new_text_file_name"), parts),
-        )),
+        Some(parts) if current != NewNameFormat::Plain || !p.s.new_folder_name.is_empty() => {
+            Cow::Owned(format!(
+                "{} · {}.txt",
+                current.stem(&p.s.folder_base(), parts),
+                current.stem(&t!("ops.new_text_file_name"), parts),
+            ))
+        }
         _ => t!("settings.new_name_format_desc"),
     };
     card(
@@ -113,6 +118,27 @@ pub(super) fn new_name_format(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> A
             |st, v| st.new_name_format = v,
             p.ui,
         ),
+    )
+}
+
+pub(super) fn new_folder_name(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    let input = &p.panel.folder_name_input;
+    let focused = input.focus_handle(cx).is_focused(p.window);
+    let desc = match p.s.custom_folder_name() {
+        Err(problem) => Cow::Owned(format!(
+            "{problem} · {}",
+            t!("settings.new_folder_name_fallback")
+        )),
+        Ok(_) => t!("settings.new_folder_name_desc"),
+    };
+    sub_row_with(
+        t!("settings.new_folder_name"),
+        Some(desc),
+        crate::components::field_frame(focused)
+            .debug_selector(|| "new-folder-name".to_owned())
+            .w(theme::scaled_px(240.))
+            .child(input.clone())
+            .into_any_element(),
     )
 }
 
@@ -377,9 +403,8 @@ pub(super) fn external_copy(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> An
 }
 
 impl SettingsPanel {
-    /// An external program's command line: saved as typed (it is only read when a copy starts or
-    /// Space is pressed); Enter and Esc return to the page.
-    pub(super) fn on_command_input(
+    /// Save committed text only. Enter and Esc return to the page.
+    pub(super) fn on_text_setting(
         &mut self,
         input: &Entity<TextInput>,
         event: &InputEvent,
@@ -399,16 +424,17 @@ impl SettingsPanel {
         }
     }
 
-    /// The command lines and the download route follow the settings changed elsewhere (a
+    /// The text fields follow the settings changed elsewhere (a
     /// reset, its undo, an import), while they don't have the keyboard.
     pub(super) fn sync_text_boxes(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let (copy, preview, switch, route) = {
+        let (copy, preview, switch, route, folder_name) = {
             let s = &SettingsStore::global(cx).read(cx).settings;
             (
                 s.external_copy.clone(),
                 s.external_preview.clone(),
                 s.external_preview_switch.clone(),
                 s.update_route.clone(),
+                s.new_folder_name.clone(),
             )
         };
         for (input, text) in [
@@ -416,6 +442,7 @@ impl SettingsPanel {
             (self.preview_input.clone(), preview),
             (self.switch_input.clone(), switch),
             (self.route_input.clone(), route),
+            (self.folder_name_input.clone(), folder_name),
         ] {
             if input.focus_handle(cx).is_focused(window) {
                 continue;

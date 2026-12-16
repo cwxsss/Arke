@@ -1,70 +1,41 @@
 //! Tag groups list assigned paths from every folder, without scanning the disk.
-use gpui::{AnyElement, ClickEvent, Context, div, prelude::*, svg};
+use gpui::{AnyElement, ClickEvent, Context, div, prelude::*};
 use rust_i18n::t;
 
 use super::{Sidebar, display_name};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
-use crate::settings::{SettingsStore, paths_with_tag};
+use crate::settings::{SettingsStore, SidebarSection, paths_with_tag};
 use crate::theme;
 use crate::workspace::TooltipBelowExt as _;
 
 impl Sidebar {
-    pub(super) fn render_tag_rows(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let s = &SettingsStore::global(cx).read(cx).settings;
-        let chevron = svg()
-            .path(Icon::ChevronRight.path())
-            .size(theme::icon_sm())
-            .text_color(theme::text_muted())
-            .when(!self.tags_collapsed, |d| {
-                d.with_transformation(gpui::Transformation::rotate(gpui::percentage(0.25)))
-            });
-        let title = t!("sidebar.tags");
-        let mut rows = vec![
-            div()
-                .flex()
-                .items_center()
-                .mt(theme::s_8())
-                .child(
-                    div()
-                        .id("tags-heading")
-                        .debug_selector(|| "tags-heading".to_string())
-                        .a11y_button(title.clone())
-                        .cursor_pointer()
-                        .flex()
-                        .flex_1()
-                        .items_center()
-                        .gap(theme::s_8())
-                        .px(theme::s_8())
-                        .h(theme::h_row_side())
-                        .rounded(theme::r_8())
-                        .hover(|d| d.bg(theme::wash()))
-                        .font_weight(theme::FW_STRONG)
-                        .child(chevron)
-                        .child(title)
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.tags_collapsed = !this.tags_collapsed;
-                            cx.notify();
-                        })),
-                )
-                .child(
-                    crate::components::IconButton::new(
-                        "manage-tags",
-                        Icon::Plus,
-                        t!("settings.tags_add"),
-                    )
-                    .size(crate::components::IconButtonSize::Small)
-                    .into_div()
-                    .tooltip_below(t!("settings.tags").into_owned())
-                    .on_click(
-                        self.on_window(|ws, _: &ClickEvent, window, cx| ws.manage_tags(window, cx)),
-                    ),
-                )
-                .into_any_element(),
-        ];
-        if self.tags_collapsed {
-            return rows;
+    pub(super) fn render_tag_rows(&self, rows: &mut Vec<AnyElement>, cx: &mut Context<Self>) {
+        let store = SettingsStore::global(cx);
+        let collapsed = store.read(cx).settings.is_collapsed(SidebarSection::Tags);
+        let manage =
+            crate::components::IconButton::new("manage-tags", Icon::Plus, t!("settings.tags_add"))
+                .size(crate::components::IconButtonSize::Small)
+                .into_div()
+                .tooltip_below(t!("settings.tags").into_owned())
+                .on_click(self.on_window(|ws, _: &ClickEvent, window, cx| {
+                    cx.stop_propagation();
+                    ws.manage_tags(window, cx);
+                }));
+        rows.push(
+            self.section_header(
+                SidebarSection::Tags,
+                collapsed,
+                vec![manage.into_any_element()],
+                cx,
+            )
+            .into_any_element(),
+        );
+        if collapsed || crate::layout::marks::on() {
+            return;
         }
+        let start = rows.len();
+        let s = &store.read(cx).settings;
         for (ix, tag) in s.tag_definitions.iter().enumerate() {
             let id = tag.id.clone();
             let expanded = self.expanded_tag.as_ref() == Some(&id);
@@ -152,6 +123,6 @@ impl Sidebar {
                 );
             }
         }
-        rows
+        self.drop_in(SidebarSection::Tags, rows, start);
     }
 }

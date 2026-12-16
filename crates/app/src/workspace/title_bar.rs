@@ -53,11 +53,28 @@ impl Workspace {
         }
     }
 
-    pub(super) fn top_rows_height(cx: &App) -> gpui::Pixels {
+    pub(super) fn top_rows_height(&self, cx: &App) -> gpui::Pixels {
         if Self::strip_own_row(cx) {
             theme::h_bar() * 2.
         } else {
-            Self::title_height(cx)
+            Self::title_height(cx) + self.title_to_header_gap(cx)
+        }
+    }
+
+    /// Double the gap already provided by centering the tabs and navigation controls.
+    pub(super) fn title_to_header_gap(&self, cx: &App) -> gpui::Pixels {
+        let view = self.active_view().read(cx);
+        let header = if self.page_shown() {
+            self.home_open() && view.display.bar.favorites_top
+        } else {
+            view.wide_header()
+        };
+        if header && Self::tabs_in_title(cx) {
+            ((Self::title_height(cx) - theme::h_row())
+                + (theme::compact_header_row() - theme::h_ctl()))
+                / 2.
+        } else {
+            gpui::Pixels::ZERO
         }
     }
 
@@ -157,14 +174,13 @@ impl Workspace {
     /// theirs, whichever is less. So the tabs take their normal width first and shrink only when
     /// the row is full, and the drag area is what is left over. `None` before the row was laid
     /// out (the strip then takes its content's width).
-    pub(super) fn title_strip_width(&self) -> Option<gpui::Pixels> {
+    pub(super) fn title_strip_width(&self, natural: gpui::Pixels) -> Option<gpui::Pixels> {
         let cells = &self.strip.title;
         let row = cells.row.get();
         if row <= gpui::Pixels::ZERO {
             return None;
         }
         let fold = self.title_fold();
-        let gap = theme::s_4();
         // The row's other parts, as `title_fold` counts them: the list button is always counted.
         let mut other =
             cells.tail.get() + tabstrip::title_chrome() + theme::h_ctl() + tabstrip::drag_min();
@@ -174,18 +190,6 @@ impl Workspace {
         if fold.new_tab {
             other += theme::h_ctl();
         }
-        // The tabs and the gaps between them, with a gap of slack for the strip's own first child.
-        let natural = self
-            .tabs
-            .iter()
-            .map(|tab| {
-                if tab.pinned {
-                    theme::scaled_px(tabstrip::PINNED_TAB_W)
-                } else {
-                    self.unpinned_tab_width()
-                }
-            })
-            .fold(gap, |sum, w| sum + w + gap);
         Some(natural.min((row - other).max(gpui::Pixels::ZERO)))
     }
 

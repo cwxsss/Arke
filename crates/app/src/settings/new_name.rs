@@ -1,6 +1,33 @@
 //! Presets for the default name offered by the New commands.
 
+use std::borrow::Cow;
+
+use arke_core::path::{NameError, validate_file_name};
+use rust_i18n::t;
 use serde::{Deserialize, Serialize};
+
+impl super::Settings {
+    pub(crate) fn custom_folder_name(&self) -> Result<Option<&str>, NameError> {
+        let text = self.new_folder_name.trim();
+        if text.is_empty() {
+            return Ok(None);
+        }
+        // Also validate imported settings. A name is one component, never a relative path.
+        validate_file_name(text)?;
+        let pattern = self.new_name_format.pattern(text);
+        validate_file_name(&pattern)?;
+        // Leave room for the longest suffix produced by unique_name.
+        validate_file_name(&format!("{pattern} (99999)"))?;
+        Ok(Some(text))
+    }
+
+    pub(crate) fn folder_base(&self) -> Cow<'_, str> {
+        match self.custom_folder_name() {
+            Ok(Some(name)) => Cow::Borrowed(name),
+            Ok(None) | Err(_) => t!("ops.new_folder_name"),
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -69,6 +96,26 @@ impl NewNameFormat {
 mod tests {
     use super::NewNameFormat;
     use crate::settings::{Settings, export_json, parse_export};
+
+    #[test]
+    fn custom_folder_names_survive_export_and_stay_in_the_parent() {
+        let mut s = Settings {
+            new_folder_name: "项目资料".into(),
+            new_name_format: NewNameFormat::DateSuffix,
+            ..Settings::default()
+        };
+        let imported = parse_export(&export_json(&s).unwrap()).unwrap();
+        assert_eq!(
+            imported.new_name_format.pattern(&imported.folder_base()),
+            "项目资料-yyyyMMdd"
+        );
+        for invalid in ["", "  ", "..", "../test", r"foo\bar", "NUL", "a:b", "x."] {
+            s.new_folder_name = invalid.to_owned();
+            assert_eq!(s.folder_base(), rust_i18n::t!("ops.new_folder_name"));
+        }
+        s.new_folder_name = "x".repeat(250);
+        assert!(s.custom_folder_name().is_err());
+    }
 
     #[test]
     fn new_name_formats_match_their_patterns() {

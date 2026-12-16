@@ -303,6 +303,8 @@ const STAYS_LOCAL: &[&str] = &[
     "explorer/compare.rs render_sync_toggle",
     "explorer/compare.rs render_compare_toggle",
     "explorer/view/context_bar.rs selection_button",
+    // Both folder and selection rows delegate New Folder to the shared action_button.
+    "explorer/view/context_bar.rs new_folder_button",
     "explorer/bar_layout.rs edit_layout_button",
     // Named like a control, but only lays out a version's highlight cards in What's new (one
     // large, the others under it); `highlight_view` draws each card.
@@ -737,6 +739,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
     ),
     ("explorer/copying.rs NEXT", "id counter; never drawn"),
     ("explorer/dnd.rs DRAG_ID", "id counter; never drawn"),
+    (
+        "explorer/dnd/hold.rs DROPPED",
+        "where dropped files came from, for their transfer to wait for; never drawn",
+    ),
     ("explorer/dnd/hold.rs NEXT", "id counter; never drawn"),
     ("explorer/menu/archive.rs NEXT", "id counter; never drawn"),
     (

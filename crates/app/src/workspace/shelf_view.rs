@@ -305,7 +305,7 @@ impl Sidebar {
                 self.on_window(move |this, e: &MouseDownEvent, _, cx| {
                     // Its own actions, then Hide and the sections to show again (#323).
                     let mut items = this.shelf_menu(cx);
-                    items.extend(section_menu(SidebarSection::Shelf, cx));
+                    items.extend(section_menu(this.sidebar.read(cx), SidebarSection::Shelf, cx));
                     this.open_sidebar_menu(e.position, items, cx);
                 }),
             )

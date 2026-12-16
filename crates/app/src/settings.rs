@@ -69,6 +69,7 @@ pub(crate) enum PinSlot {
 pub(crate) enum SidebarSection {
     Home,
     Favorites,
+    Tags,
     ThisPc,
     Network,
     /// Added in 0.11; 0.10 skips the name (`known_sections`) and shows the Shelf.
@@ -1111,6 +1112,8 @@ pub(crate) struct Settings {
     pub(crate) drag_default: crate::explorer::drop_policy::DragDefault,
     /// Date and time around the default name of a new folder or file.
     pub(crate) new_name_format: NewNameFormat,
+    /// Literal folder name, before the date and collision suffix. Empty uses the UI language.
+    pub(crate) new_folder_name: String,
     /// Ask before moving to the Recycle Bin. Permanent deletes are always confirmed by Windows.
     pub(crate) confirm_recycle: bool,
     /// Ask when a rename changes the extension.
@@ -1381,6 +1384,7 @@ impl Default for Settings {
             language: Language::default(),
             drag_default: crate::explorer::drop_policy::DragDefault::Explorer,
             new_name_format: NewNameFormat::default(),
+            new_folder_name: String::new(),
             confirm_recycle: false,
             warn_extension_change: true,
             queue_same_drive: true,

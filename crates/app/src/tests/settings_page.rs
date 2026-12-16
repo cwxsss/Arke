@@ -19,6 +19,10 @@ fn new_name_format_dropdown_selects_and_resets(cx: &mut TestAppContext) {
     assert_eq!(cursor(cx), Some((0, false)));
     cx.simulate_keystrokes("down enter");
     assert_eq!(settings(cx).new_name_format, NewNameFormat::IsoDatePrefix);
+    click_drawn(cx, "new-folder-name");
+    cx.simulate_input("项目资料");
+    cx.simulate_keystrokes("enter");
+    assert_eq!(settings(cx).new_folder_name, "项目资料");
     click_drawn(cx, "new-name-format");
     assert_eq!(cursor(cx), Some((1, false)));
     let popup = cx.update(|_, cx| crate::popup::open_popups(cx)[0].into());
@@ -31,6 +35,9 @@ fn new_name_format_dropdown_selects_and_resets(cx: &mut TestAppContext) {
     );
     click_drawn(cx, "reset new-name-format");
     assert_eq!(settings(cx).new_name_format, NewNameFormat::Plain);
+    assert_eq!(settings(cx).new_folder_name, "项目资料");
+    click_drawn(cx, "reset new-folder-name");
+    assert!(settings(cx).new_folder_name.is_empty());
 }
 
 /// Accent hex field: shows the current color, applies only complete codes, and follows changes

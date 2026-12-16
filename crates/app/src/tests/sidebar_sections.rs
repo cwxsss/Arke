@@ -592,6 +592,63 @@ fn pick(_ws: &Entity<Workspace>, cx: &mut VisualTestContext, label: &str) {
     refresh(cx);
 }
 
+#[gpui::test]
+fn tags_move_hide_and_return_independently_of_favorites(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx);
+    change(cx, |s| s.pinned = vec![p("c")]);
+    refresh(cx);
+    let heading = "tags-heading";
+    let hide = hide_label("sidebar.tags");
+    let at = bounds(cx, heading).center();
+    assert!(at.y > bounds(cx, "pin-list-label").bottom());
+    right_click(cx, at);
+    assert_eq!(menu(&ws, cx), Some(heading_menu(&hide, true, true)));
+    pick(&ws, cx, &t!("layout.move_up"));
+    assert!(bounds(cx, "tag-row-6").bottom() <= bounds(cx, "pin-list-label").top());
+    let at = bounds(cx, heading).center();
+    right_click(cx, at);
+    pick(&ws, cx, &t!("layout.move_down"));
+    assert!(bounds(cx, heading).top() >= bounds(cx, "pin-row-0").bottom());
+
+    let at = bounds(cx, heading).center();
+    right_click(cx, at);
+    pick(&ws, cx, &hide);
+    assert_eq!(current(cx).hidden_sections, vec![SidebarSection::Tags]);
+    assert!(!drawn(cx, heading) && !drawn(cx, "tag-row-0") && !drawn(cx, "manage-tags"));
+    assert!(drawn(cx, "pin-list-label"));
+    show_again(&ws, cx, "this-pc-header", &t!("sidebar.tags"));
+    change(cx, |s| s.set_hidden(SidebarSection::Favorites, true));
+    refresh(cx);
+    assert!(drawn(cx, heading) && drawn(cx, "tag-row-0"));
+    let at = bounds(cx, heading).center();
+    click(cx, at);
+    assert!(collapsed(cx, SidebarSection::Tags));
+    assert!(!drawn(cx, "tag-row-0"));
+}
+
+#[gpui::test]
+fn tags_move_past_locations_but_not_an_absent_home(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx);
+    change(cx, |s| {
+        s.favorites_top = true;
+        s.tab_layout = crate::settings::TabLayout::Horizontal;
+        s.tab_strip_place = crate::settings::TabStripPlace::TitleBar;
+        s.favorites = Some(vec![PathBuf::from(r"C:\home\Desktop")]);
+    });
+    refresh(cx);
+    let at = bounds(cx, "tags-heading").center();
+    right_click(cx, at);
+    pick(&ws, cx, &t!("layout.move_up"));
+    assert!(bounds(cx, "tags-heading").top() < bounds(cx, "pin-list-label").top());
+    let at = bounds(cx, "tags-heading").center();
+    right_click(cx, at);
+    let rows = labels(cx).expect("the tags menu");
+    assert!(!rows.contains(&t!("layout.move_up").into_owned()));
+    assert!(rows.contains(&t!("layout.move_down").into_owned()));
+    pick(&ws, cx, &t!("layout.reset_sidebar"));
+    assert!(bounds(cx, "tags-heading").top() > bounds(cx, "pin-list-label").top());
+}
+
 /// Favorites and This PC hide from their heading's menu, and a right click on the sidebar's empty
 /// space (below the tabs) shows them again from "Show hidden items ›" (#323); kept in the
 /// settings.
@@ -830,6 +887,7 @@ fn the_recycle_bin_and_the_shelf_line_up_with_the_other_rows(cx: &mut TestAppCon
     // Under a list of favorites they keep the room of a tree's chevron, as before.
     change(cx, |st| {
         st.set_hidden(SidebarSection::Favorites, false);
+        st.set_hidden(SidebarSection::Tags, true);
         st.pinned = vec![std::path::PathBuf::from(r"C:\")];
     });
     refresh(cx);
@@ -837,6 +895,10 @@ fn the_recycle_bin_and_the_shelf_line_up_with_the_other_rows(cx: &mut TestAppCon
         bounds(cx, "recycle-icon").left() > heading,
         "under the list"
     );
+    change(cx, |st| st.set_hidden(SidebarSection::Tags, false));
+    refresh(cx);
+    assert_eq!(bounds(cx, "recycle-icon").left(), heading);
+    assert_eq!(bounds(cx, "shelf-icon").left(), heading);
 }
 
 /// Network hides from its heading's menu and comes back from the sidebar's empty space (#387).
@@ -976,6 +1038,7 @@ fn section_headings_have_an_icon_and_follow_the_density(cx: &mut TestAppContext)
         "pin-list-label",
         "this-pc-header",
         "network-header",
+        "tags-heading",
         "tabs-header",
     ];
     for density in [Density::Compact, Density::Standard, Density::Comfortable] {
@@ -996,7 +1059,7 @@ fn section_headings_have_an_icon_and_follow_the_density(cx: &mut TestAppContext)
                 "{density:?}: {id}'s icon comes first"
             );
         }
-        for id in &headings[..3] {
+        for id in &headings[..4] {
             let rule = bounds(cx, &format!("{id}-rule"));
             let heading = bounds(cx, id);
             assert_eq!(rule.size.height, crate::theme::side_rule_h(), "{density:?}");

@@ -88,7 +88,7 @@ impl Render for Workspace {
                 pane.view.update(cx, |_, cx| cx.notify());
             }
         }
-        let rows_h = Self::top_rows_height(cx);
+        let rows_h = self.top_rows_height(cx);
         // What the sidebar draws from the window, as of this frame: it redraws only if that
         // changed.
         let props = self.sidebar_props(cx);
@@ -539,7 +539,12 @@ impl Workspace {
                 .min_h_0()
                 .min_w_0()
                 .child(self.render_title_tabs(window, cx))
-                .children(header)
+                .children(header.map(|header| {
+                    div()
+                        .flex_none()
+                        .pt(self.title_to_header_gap(cx))
+                        .child(header)
+                }))
                 .child(columns)
                 .into_any_element()
         } else {
@@ -627,32 +632,24 @@ impl Workspace {
         // The active tab's highlight travels to the new one when it changes (#605).
         let active = self.tabs.get(self.active).map(|t| t.id);
         self.sidebar.read(cx).tabs_glide.target(active.as_ref());
+        // One extra gap for the strip's first child. Measure each title only once.
+        let mut natural_width = theme::s_4();
         let tabs: Vec<AnyElement> = (0..self.tabs.len())
             .map(|ix| {
-                // Pinned tabs are narrow and don't shrink, like a browser's.
                 let pinned = self.tabs[ix].pinned;
+                let width = if pinned {
+                    self.pinned_tab_width(ix, window, cx)
+                } else {
+                    self.unpinned_tab_width()
+                };
+                natural_width += width + theme::s_4();
                 div()
-                    .when(pinned && !in_title, |d| {
-                        d.w(crate::theme::scaled_px(tabstrip::PINNED_TAB_W))
-                            .flex_none()
-                    })
-                    // Down to a width that keeps the titles apart (#533); past that the strip
-                    // scrolls.
-                    .when(!pinned && !in_title, |d| {
-                        d.w(self.unpinned_tab_width())
-                            .min_w(crate::theme::scaled_px(tabstrip::TAB_MIN_W))
-                            .flex_shrink(1.)
-                    })
-                    // In the title bar every tab gives way, down to its icon, before the "All
-                    // tabs" list shows (U-2-4).
-                    .when(in_title, |d| {
-                        d.w(if pinned {
-                            crate::theme::scaled_px(tabstrip::PINNED_TAB_W)
-                        } else {
-                            self.unpinned_tab_width()
-                        })
-                            .min_w(crate::theme::scaled_px(tabstrip::TITLE_TAB_MIN_W))
-                            .flex_shrink(1.)
+                    .w(width)
+                    .when(pinned && !in_title, |d| d.flex_none())
+                    // In the title bar all tabs can shrink to their icons before overflowing.
+                    .when(in_title || !pinned, |d| {
+                        let min = if in_title { tabstrip::TITLE_TAB_MIN_W } else { tabstrip::TAB_MIN_W };
+                        d.min_w(theme::scaled_px(min)).flex_shrink(1.)
                     })
                     .child({
                         let strip_close = self.strip_close_shown(ix);
@@ -679,7 +676,9 @@ impl Workspace {
         // Tabs cut off: scroll buttons at both ends of the tabs say so and step to them (#541).
         // In the title bar the "All tabs" list after them does instead (`title_bar.rs`).
         let edges = tabstrip::StripEdges::of(scroll);
-        let strip_w = in_title.then(|| self.title_strip_width()).flatten();
+        let strip_w = in_title
+            .then(|| self.title_strip_width(natural_width))
+            .flatten();
         let strip = div()
             .id("tab-strip")
             .debug_selector(|| "tab-strip".to_owned())

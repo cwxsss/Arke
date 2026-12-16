@@ -435,7 +435,6 @@ pub(crate) struct Sidebar {
     pub(super) place_rename: Option<super::place_rename::PlaceRename>,
     /// The favorite being renamed in place (#259).
     pub(super) favorite_rename: Option<FavoriteRename>,
-    tags_collapsed: bool,
     expanded_tag: Option<String>,
     /// The pinned tab being renamed in place.
     pub(super) tab_rename: Option<super::tab_rename::TabRename>,
@@ -532,7 +531,6 @@ impl Sidebar {
             rail_below_scroll: ScrollHandle::new(),
             place_rename: None,
             favorite_rename: None,
-            tags_collapsed: false,
             expanded_tag: None,
             tab_rename: None,
             tree_auto: HashSet::new(),

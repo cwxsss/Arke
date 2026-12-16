@@ -721,6 +721,21 @@ pub(super) static ROWS: &[Row] = &[
             .pattern(&t!("settings.new_name_format_sample"))
     ))),
     Row::new(
+        (P::Browsing, G::Shown, 36),
+        "new-folder-name",
+        "settings.new_folder_name",
+        files::new_folder_name,
+    )
+    .sub()
+    .words(&[
+        "settings.new_folder_name_desc",
+        "ops.new_folder_name",
+        "naming",
+    ])
+    .holds(plain!(new_folder_name, |s| Cow::Owned(
+        s.folder_base().into_owned()
+    ))),
+    Row::new(
         (P::Browsing, G::Shown, 40),
         "show-extensions",
         "settings.show_extensions",
