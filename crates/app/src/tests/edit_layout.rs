@@ -142,7 +142,7 @@ fn edit(cx: &mut VisualTestContext) {
 
 /// The pane bar's actions as stored.
 fn actions(cx: &mut VisualTestContext) -> Vec<String> {
-    current(cx).pane_bar_order.into_iter().take(8).collect()
+    current(cx).pane_bar_order.into_iter().take(9).collect()
 }
 
 /// What screen readers call a pane bar button on the editor's bar: with the state it shows in,
@@ -335,10 +335,11 @@ fn done_keeps_the_changes_and_esc_puts_them_back(cx: &mut TestAppContext) {
             "open",
             "copy",
             "rename",
+            "batch_rename",
             "delete"
         ]
     );
-    assert!(told(cx, &crate::layout::moved_text(Item::Cut, 3, 8)));
+    assert!(told(cx, &crate::layout::moved_text(Item::Cut, 3, 9)));
     assert_eq!(focused(cx), Some(cut.clone()), "the keyboard stays on it");
     assert!(
         bounds(cx, "sel-cut").left() < bounds(cx, "sel-open").left(),
@@ -418,6 +419,7 @@ fn a_drag_moves_a_real_button_live_with_an_insertion_line(cx: &mut TestAppContex
         "cut",
         "copy",
         "rename",
+        "batch_rename",
     ];
     assert_eq!(actions(cx), moved, "in its new place while held");
     assert!(drawn(cx, "layout-insertion"), "a line marks where it lands");
@@ -429,7 +431,7 @@ fn a_drag_moves_a_real_button_live_with_an_insertion_line(cx: &mut TestAppContex
     settle(cx);
     assert!(!drawn(cx, "layout-insertion"));
     assert_eq!(actions(cx), moved);
-    assert!(told(cx, &crate::layout::moved_text(Item::Delete, 3, 8)));
+    assert!(told(cx, &crate::layout::moved_text(Item::Delete, 3, 9)));
 }
 
 /// With nothing selected, the pane doesn't draw the selection's buttons nor the split view's:
@@ -650,6 +652,8 @@ fn an_empty_sidebar_goes_and_comes_back_to_edit(cx: &mut TestAppContext) {
             SidebarSection::Tags,
             SidebarSection::RecycleBin,
             SidebarSection::Shelf,
+            SidebarSection::PaperFolders,
+            SidebarSection::Docks,
             SidebarSection::ThisPc,
             SidebarSection::Network,
         ] {

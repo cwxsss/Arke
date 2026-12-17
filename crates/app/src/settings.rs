@@ -74,6 +74,9 @@ pub(crate) enum SidebarSection {
     Network,
     /// Added in 0.11; 0.10 skips the name (`known_sections`) and shows the Shelf.
     Shelf,
+    /// User-created paper folders, curated lists of paths that keep source files in place.
+    PaperFolders,
+    Docks,
     /// The Recycle Bin's row, a section of its own since 0.13 (#1026): hidden while it isn't
     /// pinned (`Settings::recycle_pinned`), never stored in `hidden_sections`.
     RecycleBin,
@@ -471,6 +474,11 @@ const fn half() -> f32 {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Session {
+    #[serde(
+        default,
+        skip_serializing_if = "crate::workspace::docks::Layout::is_empty"
+    )]
+    pub(crate) docks: crate::workspace::docks::Layout,
     pub(crate) tabs: Vec<SessionTab>,
     pub(crate) active: usize,
     /// The saved workspace the window showed (#269), so its name comes back with the tabs.
@@ -935,6 +943,10 @@ pub(crate) struct Settings {
     pub(crate) new_tab_folder: Option<PathBuf>,
     /// Opening a folder in a new tab switches to a tab already showing it instead.
     pub(crate) one_tab_per_folder: bool,
+    /// Double-clicking a tab on the horizontal top strip closes it.
+    pub(crate) double_click_close_tab: bool,
+    /// Right-clicking a tab on the horizontal top strip closes it. Shift+right-click keeps the menu.
+    pub(crate) right_click_close_tab: bool,
     /// What Ctrl+T does (#90).
     pub(crate) new_tab: NewTabAction,
     /// What closing the last tab does (#253, #255).
@@ -1197,6 +1209,7 @@ pub(crate) struct Settings {
     /// `menu_order::DEFAULT`), empty for the built-in order. Unknown keys are ignored and missing
     /// entries keep their built-in place, so files from other versions still load (#263).
     pub(crate) menu_order: Vec<String>,
+    pub(crate) batch_rename: crate::explorer::batch_rules::BatchPrefs,
     /// Windows commands pinned to the main menu from "More options" (`explorer_menu::pin_key` keys, in pin order).
     pub(crate) menu_pinned: Vec<String>,
     /// Where each pinned command comes from, learned from the menus seen
@@ -1309,6 +1322,8 @@ impl Default for Settings {
             home_button_folder: None,
             new_tab_folder: None,
             one_tab_per_folder: true,
+            double_click_close_tab: false,
+            right_click_close_tab: false,
             new_tab: NewTabAction::default(),
             last_tab: LastTabAction::default(),
             density: Density::default(),
@@ -1421,6 +1436,7 @@ impl Default for Settings {
             tray_icon: true,
             menu_hidden: Vec::new(),
             menu_order: Vec::new(),
+            batch_rename: Default::default(),
             menu_pinned: Vec::new(),
             menu_pin_owners: std::collections::BTreeMap::new(),
             menu_pin_types: std::collections::BTreeMap::new(),
@@ -2454,6 +2470,7 @@ impl Settings {
             }
         }
         Session {
+            docks: Default::default(),
             tabs,
             active: 0,
             workspace: None,
@@ -2793,6 +2810,7 @@ mod tests {
         };
         let window = |path: &str| SessionWindow {
             session: Session {
+                docks: Default::default(),
                 tabs: vec![tab(path)],
                 active: 0,
                 workspace: None,
@@ -3702,6 +3720,7 @@ mod tests {
             },
             session_windows: vec![SessionWindow {
                 session: Session {
+                    docks: Default::default(),
                     tabs: vec![SessionTab {
                         panes: vec![PathBuf::from(r"C:\a")],
                         active_pane: 0,
@@ -3861,6 +3880,7 @@ mod tests {
             other: serde_json::Map::new(),
         };
         let session = Session {
+            docks: Default::default(),
             tabs: vec![SessionTab {
                 panes: vec![PathBuf::from(r"D:\projects"), PathBuf::from(r"D:\notes")],
                 active_pane: 1,
@@ -4119,6 +4139,7 @@ mod tests {
             other: serde_json::Map::new(),
         };
         let session = Session {
+            docks: Default::default(),
             tabs: vec![SessionTab {
                 panes: vec![p(r"D:\projects"), p(r"D:\notes")],
                 active_pane: 1,

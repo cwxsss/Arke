@@ -1,0 +1,97 @@
+_version: 2
+paper.title:
+  en: Paper Folders
+  zh-CN: 纸文件夹
+  zh-TW: 紙文件夾
+  ja: ペーパーフォルダー
+  de: "Papierordner"
+  es: "Carpetas de papel"
+  pt-BR: "Pastas de papel"
+  ru: "Бумажные папки"
+  fr: "Dossiers papier"
+  ko: "종이 폴더"
+  th: "โฟลเดอร์กระดาษ"
+paper.add_to:
+  en: Add to Paper Folder
+  zh-CN: 加入纸文件夹
+  zh-TW: 加入紙文件夾
+  ja: ペーパーフォルダーに追加
+  de: "Zu Papierordner hinzufügen"
+  es: "Añadir a carpeta de papel"
+  pt-BR: "Adicionar à pasta de papel"
+  ru: "Добавить в бумажную папку"
+  fr: "Ajouter au dossier papier"
+  ko: "종이 폴더에 추가"
+  th: "เพิ่มไปยังโฟลเดอร์กระดาษ"
+paper.new:
+  en: New Paper Folder
+  zh-CN: 新建纸文件夹
+  zh-TW: 新增紙文件夾
+  ja: 新しいペーパーフォルダー
+  de: "Neuer Papierordner"
+  es: "Nueva carpeta de papel"
+  pt-BR: "Nova pasta de papel"
+  ru: "Новая бумажная папка"
+  fr: "Nouveau dossier papier"
+  ko: "새 종이 폴더"
+  th: "โฟลเดอร์กระดาษใหม่"
+paper.save_search:
+  en: Save as Paper Folder
+  zh-CN: 存为纸文件夹
+  zh-TW: 儲存為紙文件夾
+  ja: ペーパーフォルダーとして保存
+  de: "Als Papierordner speichern"
+  es: "Guardar como carpeta de papel"
+  pt-BR: "Salvar como pasta de papel"
+  ru: "Сохранить как бумажную папку"
+  fr: "Enregistrer comme dossier papier"
+  ko: "종이 폴더로 저장"
+  th: "บันทึกเป็นโฟลเดอร์กระดาษ"
+paper.added_to:
+  en: "Added %{count} items to %{name}"
+  zh-CN: "已将 %{count} 个项目加入“%{name}”"
+  zh-TW: "已將 %{count} 個項目加入「%{name}」"
+  ja: "%{count} 件を「%{name}」に追加しました"
+  de: "%{count} Elemente zu %{name} hinzugefügt"
+  es: "Se añadieron %{count} elementos a %{name}"
+  pt-BR: "%{count} itens adicionados a %{name}"
+  ru: "Добавлено в %{name} — %{count}"
+  fr: "%{count} éléments ajoutés à %{name}"
+  ko: "%{name}에 %{count}개 추가됨"
+  th: "เพิ่ม %{count} รายการไปยัง %{name} แล้ว"
+paper.added_count:
+  en: "Added %{count} items to paper folder"
+  zh-CN: "已将 %{count} 个项目加入纸文件夹"
+  zh-TW: "已將 %{count} 個項目加入紙文件夾"
+  ja: "%{count} 件をペーパーフォルダーに追加しました"
+  de: "%{count} Elemente hinzugefügt"
+  es: "Se añadieron %{count} elementos"
+  pt-BR: "%{count} itens adicionados"
+  ru: "Добавлено элементов — %{count}"
+  fr: "%{count} éléments ajoutés"
+  ko: "%{count}개 추가됨"
+  th: "เพิ่มแล้ว %{count} รายการ"
+paper.already_in:
+  en: "Items are already in %{name}"
+  zh-CN: "项目已在“%{name}”中"
+  zh-TW: "項目已在「%{name}」中"
+  ja: "項目はすでに「%{name}」にあります"
+  de: "Bereits in %{name}"
+  es: "Ya están en %{name}"
+  pt-BR: "Já estão em %{name}"
+  ru: "Уже в %{name}"
+  fr: "Déjà dans %{name}"
+  ko: "이미 %{name}에 있습니다"
+  th: "อยู่ใน %{name} แล้ว"
+paper.created:
+  en: Paper folder created
+  zh-CN: 已创建纸文件夹
+  zh-TW: 已建立紙文件夾
+  ja: ペーパーフォルダーを作成しました
+  de: "Papierordner erstellt"
+  es: "Carpeta de papel creada"
+  pt-BR: "Pasta de papel criada"
+  ru: "Бумажная папка создана"
+  fr: "Dossier papier créé"
+  ko: "종이 폴더 생성됨"
+  th: "สร้างโฟลเดอร์กระดาษแล้ว"

@@ -120,6 +120,8 @@ pub(super) struct SettingsPage {
     pub(super) focus: FocusHandle,
     /// What the panel asks of the window.
     _events: Subscription,
+    /// The workspace draws the category and search field above the sidebar in the wide layout.
+    _header: Subscription,
 }
 
 /// What the Settings page asks of the window it is in: what touches tabs, panes or the window's
@@ -568,11 +570,20 @@ impl Workspace {
         window.focus(&focus, cx);
         let owner = self.owner_here(true, cx);
         let events = cx.subscribe_in(&panel, window, Self::on_settings_event);
+        let header = cx.observe(&panel, |ws, _, cx| {
+            if ws.settings_open()
+                && Self::tabs_in_title(cx)
+                && ws.active_view().read(cx).display.bar.favorites_top
+            {
+                cx.notify();
+            }
+        });
         self.pages.settings = Some(SettingsPage {
             owner,
             panel,
             focus,
             _events: events,
+            _header: header,
         });
         cx.notify();
     }
@@ -712,6 +723,7 @@ impl Workspace {
         &self,
         window: &Window,
         cx: &mut Context<Self>,
+        header: &mut Option<AnyElement>,
     ) -> Option<AnyElement> {
         let panel = self
             .pages
@@ -720,6 +732,26 @@ impl Workspace {
             .filter(|p| self.shows(&p.owner))?
             .panel
             .clone();
+        if Self::tabs_in_title(cx) && self.active_view().read(cx).display.bar.favorites_top {
+            let (up, path, search) = panel.update(cx, |p, cx| p.header_controls(window, cx));
+            let first = crate::explorer::Explorer::header_row()
+                .debug_selector(|| "top-navigation".into())
+                .child(self.page_navigation(up, cx))
+                .child(path)
+                .child(search);
+            let commands = crate::explorer::Explorer::header_row()
+                .debug_selector(|| "top-commands".into())
+                .child(self.top_favorites(cx));
+            *header = Some(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_none()
+                    .child(first)
+                    .child(commands)
+                    .into_any_element(),
+            );
+        }
         let strip = self.tab_strip_under_bar(window, cx).map(|strip| {
             div()
                 .absolute()
@@ -1177,6 +1209,108 @@ impl SettingsPanel {
         Workspace::strip_own_row(cx).then(|| div().h(theme::h_bar()).flex_none())
     }
 
+    fn header_controls(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> (AnyElement, AnyElement, AnyElement) {
+        let selected = self.category.min(PAGES.len() - 1);
+        let searching = !self.search.query(cx).is_empty();
+        let navigate = || {
+            cx.listener(move |panel: &mut Self, _: &ClickEvent, w, cx| {
+                panel.show_category(if searching { selected } else { GENERAL }, cx);
+                w.focus(&panel.focus, cx);
+            })
+        };
+        let up = crate::explorer::ghost_button(
+            "up",
+            Icon::ArrowUp,
+            searching || selected != GENERAL,
+            t!("nav.up"),
+            navigate(),
+        )
+        .into_any_element();
+        let label = if searching {
+            SharedString::from(t!("settings.find_setting").into_owned())
+        } else {
+            page_title(&PAGES[selected])
+        };
+        let (fill, line) = crate::components::search_field(false, false);
+        let path = div()
+            .debug_selector(|| "settings-path".into())
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .overflow_hidden()
+            .items_center()
+            .gap(theme::s_4())
+            .h(theme::h_ctl())
+            .px(theme::s_8())
+            .rounded(theme::r_8())
+            .border_1()
+            .bg(fill)
+            .border_color(line)
+            .child(
+                svg()
+                    .path(Icon::Settings.path())
+                    .size(theme::icon())
+                    .flex_none()
+                    .text_color(theme::text_muted()),
+            )
+            .child(
+                div()
+                    .id("settings-root")
+                    .debug_selector(|| "settings-root".into())
+                    .px(theme::s_6())
+                    .py(theme::s_2())
+                    .rounded(theme::r_4())
+                    .cursor_pointer()
+                    .text_color(theme::text_muted())
+                    .hover(|s| s.bg(theme::wash_strong()))
+                    .child(t!("settings.title").into_owned())
+                    .on_click(navigate()),
+            )
+            .child(
+                svg()
+                    .path(Icon::ChevronRight.path())
+                    .size(theme::icon_sm())
+                    .text_color(theme::text_muted()),
+            )
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .px(theme::s_6())
+                    .text_size(theme::fs_15())
+                    .font_weight(theme::FW_STRONG)
+                    .child(label),
+            )
+            .into_any_element();
+        let width = (window.viewport_size().width / 6.)
+            .clamp(theme::h_ctl() * 4., theme::scaled_px(400.) * (2. / 3.));
+        let search = Self::page_keys(div().id("settings-header-search"), cx)
+            .flex()
+            .items_center()
+            .w(width)
+            .min_w_0()
+            .child(search::search_box(&self.search, window, cx))
+            .into_any_element();
+        (up, path, search)
+    }
+
+    /// The search field can live above the sidebar, outside the settings body.
+    fn page_keys(el: gpui::Stateful<gpui::Div>, cx: &Context<Self>) -> gpui::Stateful<gpui::Div> {
+        el.key_context("SettingsPage")
+            .on_action(cx.listener(Self::close))
+            .on_action(cx.listener(Self::dropdown_up))
+            .on_action(cx.listener(Self::dropdown_down))
+            .on_action(cx.listener(Self::dropdown_accept))
+            .on_action(cx.listener(Self::next_control))
+            .on_action(cx.listener(Self::prev_control))
+            .on_action(cx.listener(Self::other_area))
+            .on_action(cx.listener(Self::focus_settings_search))
+    }
+
     /// Settings top bar: title, the search box between drag areas, caption buttons. With the tabs
     /// in the title bar there is none: the search box is the paper's first row.
     fn render_top_bar(
@@ -1473,11 +1607,12 @@ impl Render for SettingsPanel {
         self.sync_dropdown_popup(window, cx);
         let s = SettingsStore::global(cx).read(cx).settings.clone();
         let tabs_in_title = Workspace::tabs_in_title(cx);
-        let search_box = search::search_box(&self.search, window, cx);
         // Tabs in the title bar: no title row of the page's own (the window's has the tabs and
         // the window buttons); the search box heads the settings' own column, as wide as the
         // cards under it, and the categories run the paper's full height beside it.
-        let (top_bar, search_row) = if tabs_in_title {
+        let (top_bar, search_row) = if tabs_in_title && s.favorites_top {
+            (None, None)
+        } else if tabs_in_title {
             let row = div()
                 .flex_none()
                 .w_full()
@@ -1492,10 +1627,11 @@ impl Render for SettingsPanel {
                         .h(theme::h_ctx())
                         .flex()
                         .items_center()
-                        .child(search_box),
+                        .child(search::search_box(&self.search, window, cx)),
                 );
             (None, Some(row))
         } else {
+            let search_box = search::search_box(&self.search, window, cx);
             (Some(self.render_top_bar(search_box, window, cx)), None)
         };
         let strip_room = Self::strip_room(cx);
@@ -1551,16 +1687,8 @@ impl Render for SettingsPanel {
         div()
             .id("settings-page")
             .a11y(gpui::Role::Group, t!("settings.title"))
-            .key_context("SettingsPage")
+            .map(|el| Self::page_keys(el, cx))
             .track_focus(&self.focus)
-            .on_action(cx.listener(Self::close))
-            .on_action(cx.listener(Self::dropdown_up))
-            .on_action(cx.listener(Self::dropdown_down))
-            .on_action(cx.listener(Self::dropdown_accept))
-            .on_action(cx.listener(Self::next_control))
-            .on_action(cx.listener(Self::prev_control))
-            .on_action(cx.listener(Self::other_area))
-            .on_action(cx.listener(Self::focus_settings_search))
             .flex_1()
             .min_w_0()
             .h_full()

@@ -39,6 +39,7 @@ actions!(
         DeleteFiles,
         DeletePermanently,
         RenameFile,
+        BatchRename,
         /// Tab in the rename box: commits and renames the next item.
         RenameNext,
         /// Shift+Tab in the rename box: commits and renames the previous item.
@@ -61,6 +62,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-d", DeleteFiles, root),
         KeyBinding::new("shift-delete", DeletePermanently, root),
         KeyBinding::new("f2", RenameFile, root),
+        KeyBinding::new("ctrl-f2", BatchRename, root),
         KeyBinding::new("ctrl-shift-n", NewFolder, root),
         KeyBinding::new("ctrl-z", UndoFileOp, root),
         KeyBinding::new("ctrl-y", RedoFileOp, root),
@@ -316,6 +318,9 @@ pub(crate) struct OpFollowUp {
     op: Option<Box<FileOp>>,
     /// This is an undo: once it is done, this (original verb, operation) can be redone.
     redo: Option<Box<(&'static str, FileOp)>>,
+    /// The original undo record while an undo is running. Kept separate from `undo`, so
+    /// completing an undo does not create another undo entry.
+    undone: Option<Undo>,
     /// This is a redo of that operation (verb): says so, and keeps the rest of the redo stack.
     redone: Option<&'static str>,
     /// Handed to the external copy program instead of running here.
@@ -342,6 +347,14 @@ pub(crate) struct OpFollowUp {
 }
 
 impl OpFollowUp {
+    pub(crate) fn rename_many(dest: Option<PathBuf>, select: Vec<Arc<str>>) -> Self {
+        Self {
+            dest,
+            select,
+            ..Default::default()
+        }
+    }
+
     /// A paste of `paths`: their names are what to select once it is done, the first (and how
     /// many) what the job is called.
     fn pasting(&mut self, paths: &[PathBuf]) {
@@ -2891,7 +2904,7 @@ impl Explorer {
         let follow = OpFollowUp {
             dest: entry.undo.target_dir().map(Path::to_path_buf),
             select,
-            redo: entry.redo.clone().map(|op| Box::new((entry.verb, op))),
+            redo: entry.redo.map(|op| Box::new((entry.verb, op))),
             ..OpFollowUp::default()
         };
         let env = self.job_env(false, cx);
@@ -2903,6 +2916,10 @@ impl Explorer {
         let follow = OpFollowUp { job, ..follow };
         spawn_thread("undo", move || {
             let result = env.undo(&entry.undo, &progress);
+            let follow = OpFollowUp {
+                undone: Some(entry.undo),
+                ..follow
+            };
             deliver(
                 &tx,
                 AppEvent::OpFinished {
@@ -3335,6 +3352,42 @@ impl Explorer {
         }
         // Shelf items may have been moved or deleted.
         self.recheck_shelf(cx);
+        let papers = crate::papers::PaperStore::global(cx);
+        // PutBack records the paths actually changed, including conflict renames and the
+        // completed part of a cancelled batch. Reverse it only when undo succeeded.
+        let reversed = follow.undone.is_some();
+        let original = follow
+            .op
+            .as_deref()
+            .or_else(|| follow.redo.as_ref().map(|r| &r.1));
+        let recorded = follow.undone.as_ref().or(follow.undo.as_ref());
+        if let Some(Undo::PutBack(items)) = recorded
+            && (!reversed || matches!(result, Ok(OpOutcome::Done)))
+            && matches!(
+                original,
+                Some(FileOp::Move { .. } | FileOp::Rename { .. } | FileOp::RenameMany { .. })
+            )
+        {
+            let old: Vec<_> = items.iter().map(|i| i.parent.join(&i.name)).collect();
+            let changes: Vec<_> = old
+                .iter()
+                .zip(items)
+                .map(|(p, i)| {
+                    let now = Path::new(&i.now);
+                    if reversed {
+                        (now, p.as_path())
+                    } else {
+                        (p.as_path(), now)
+                    }
+                })
+                .collect();
+            if matches!(original, Some(FileOp::Move { .. })) {
+                papers.update(cx, |s, cx| s.follow_changes(&changes, cx));
+            } else {
+                super::follow_saved_paths(&changes, cx);
+            }
+        }
+        papers.update(cx, crate::papers::PaperStore::refresh);
         if let Some(id) = follow.job {
             if let Some(subject) = follow.subject.clone() {
                 crate::op_center::OpCenter::set_subject(cx, id, subject);
@@ -3400,7 +3453,10 @@ impl Explorer {
         }
         if let Some(op) = follow.op.as_deref() {
             let gone = removed_paths(op, &result);
-            if matches!(result, Ok(OpOutcome::Done)) {
+            // Some backends finish a rename without returning an undo record.
+            if !matches!(follow.undo, Some(Undo::PutBack(_)))
+                && matches!(result, Ok(OpOutcome::Done))
+            {
                 match op {
                     FileOp::Rename { path, new_name } => {
                         super::follow_saved_paths(&[(path, &path.with_file_name(new_name))], cx);

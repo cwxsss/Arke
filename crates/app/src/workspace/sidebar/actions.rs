@@ -105,6 +105,9 @@ impl Workspace {
             | SidebarAction::ShelfClear
             | SidebarAction::ShelfRemove(_)
             | SidebarAction::ShelfReveal(_) => self.run_shelf_action(&action, window, cx),
+            SidebarAction::PaperItem(command) => self.run_paper_command(&command, window, cx),
+            SidebarAction::PaperLink(link) => self.run_paper_link(link, window, cx),
+            SidebarAction::Dock(command) => self.dock_action(command, window, cx),
             SidebarAction::OpenRecycleInNewTab => self.open_recycle(true, window, cx),
             SidebarAction::EmptyRecycleBin => {
                 self.ask_recycle_whole(crate::recycle_bin::Job::Purge, window, cx);

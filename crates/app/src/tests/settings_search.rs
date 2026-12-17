@@ -15,6 +15,51 @@ fn settings_window(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTe
     (ws, cx)
 }
 
+#[gpui::test]
+fn settings_keeps_the_wide_header_and_search_keys(cx: &mut TestAppContext) {
+    use crate::settings::{NavPlace, SettingsStore, TabLayout, TabStripPlace};
+    let (ws, cx) = settings_window(cx);
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(
+                |s| {
+                    s.tab_layout = TabLayout::Horizontal;
+                    s.tab_strip_place = TabStripPlace::TitleBar;
+                    s.favorites_top = true;
+                    s.favorites = Some(vec![PathBuf::from(r"C:\s")]);
+                    crate::layout::put_nav_at(s, NavPlace::PaneBar);
+                },
+                cx,
+            )
+        })
+    });
+    settle(cx);
+    let nav = cx.debug_bounds("top-navigation").unwrap();
+    let commands = cx.debug_bounds("top-commands").unwrap();
+    assert!(cx.debug_bounds("title-row").unwrap().bottom() <= nav.top());
+    assert!(nav.bottom() <= commands.top());
+    assert!(cx.debug_bounds("sidebar-toggle").unwrap().bottom() <= commands.bottom());
+    assert!(commands.bottom() <= cx.debug_bounds("sidebar-column").unwrap().top());
+    assert!(commands.bottom() <= cx.debug_bounds("settings-page-title").unwrap().top());
+    assert!(
+        cx.debug_bounds("settings-path").unwrap().right()
+            <= cx.debug_bounds("settings-search").unwrap().left()
+    );
+    assert!(cx.debug_bounds("new-folder").is_none());
+    let title = t!("settings.details_tree").into_owned();
+    assert_eq!(
+        search(cx, &title.to_lowercase()).first(),
+        Some(&(2, title.clone()))
+    );
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    assert_eq!(target(&ws, cx), (2, Some(title)));
+    click_drawn(cx, "up");
+    assert_eq!(target(&ws, cx).0, 0);
+    click_drawn(cx, "top-favorite-0");
+    assert!(ws.update(cx, |ws, _| ws.settings_panel_for_test().is_none()));
+}
+
 /// The search box as a screen reader finds it: whether it has the focus, and its text.
 fn search_box(cx: &mut VisualTestContext) -> (bool, String) {
     screen::connect(cx);
@@ -273,6 +318,8 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
             &[
                 "settings.tabs",
                 "settings.one_tab_per_folder",
+                "settings.double_click_close_tab",
+                "settings.right_click_close_tab",
                 "settings.new_tab",
                 "settings.last_tab",
                 "settings.start",

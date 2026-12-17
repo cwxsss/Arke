@@ -67,6 +67,7 @@ const DRAG_THUMBNAIL: u32 = 96;
 /// way (#596).
 #[derive(Clone)]
 pub(crate) struct DraggedFiles {
+    paper: Option<u64>,
     pub(crate) source: WeakEntity<Explorer>,
     /// Index of the item the drag started on.
     pub(crate) ix: usize,
@@ -114,9 +115,15 @@ pub(crate) struct ShelfDrag {
 }
 
 impl DraggedFiles {
+    pub(crate) fn from_paper(source: WeakEntity<Explorer>, id: u64, items: ShelfDrag) -> Self {
+        let mut drag = Self::from_shelf(source, items);
+        drag.paper = Some(id);
+        drag
+    }
     /// A drag from the list of `source`, starting on item `ix`.
     pub(crate) const fn from_list(source: WeakEntity<Explorer>, ix: usize) -> Self {
         Self {
+            paper: None,
             source,
             ix,
             shelf: None,
@@ -128,6 +135,7 @@ impl DraggedFiles {
     /// A drag from row `ix` of the column view's parent column in `source` (#525).
     pub(crate) const fn from_parent_column(source: WeakEntity<Explorer>, ix: usize) -> Self {
         Self {
+            paper: None,
             source,
             ix,
             shelf: None,
@@ -139,6 +147,7 @@ impl DraggedFiles {
     /// The shelf's `items` dragged, with `source` (the active tab) running the drop.
     pub(crate) const fn from_shelf(source: WeakEntity<Explorer>, items: ShelfDrag) -> Self {
         Self {
+            paper: None,
             source,
             ix: 0,
             shelf: Some(items),
@@ -150,6 +159,7 @@ impl DraggedFiles {
     /// Items dragged out of the Recycle Bin page, which is in the tab `source`.
     pub(crate) const fn from_recycled(source: WeakEntity<Explorer>, drag: RecycledDrag) -> Self {
         Self {
+            paper: None,
             source,
             ix: drag.ix,
             shelf: None,
@@ -211,6 +221,9 @@ impl DraggedFiles {
 
     /// The dragged paths, each with whether it is a folder (for the shelf).
     pub(crate) fn items(&self, cx: &App) -> Vec<(PathBuf, bool)> {
+        if let Some(shelf) = &self.shelf {
+            return shelf.paths.iter().cloned().map(|p| (p, false)).collect();
+        }
         if self.recycled.is_some() {
             return self.recycled_items(cx).map_or_default(|r| {
                 r.items
@@ -253,6 +266,8 @@ pub(crate) struct Dragged {
 /// Files in the current drag, kept so they can be handed to Windows if the cursor leaves the
 /// window.
 pub(crate) struct PendingDragOut {
+    /// Hand a paper selection to another program without offering to move the originals.
+    paper: bool,
     pub(crate) paths: Vec<PathBuf>,
     /// Remote items, handed over as virtual files (#529), listed already.
     pub(crate) remote: Option<Arc<crate::remote_shell::RemoteItems>>,
@@ -281,9 +296,31 @@ pub(crate) struct RecycledOut {
 }
 
 impl PendingDragOut {
+    pub(crate) fn prepare_paper(id: u64, cx: &mut App) {
+        let Some(store) = crate::papers::PaperStore::global_ref(cx) else {
+            return;
+        };
+        let paths = store.library.drag_paths(id);
+        if paths.is_empty() {
+            return;
+        }
+        end_list_drag(cx);
+        cx.set_global(Self {
+            paper: true,
+            paths,
+            remote: None,
+            image: None,
+            shelf: false,
+            recycled: None,
+            id: DRAG_ID.fetch_add(1, Ordering::Relaxed) + 1,
+        });
+    }
     /// What the program the drag ends in may do with the files: the drop policy's answer for a
     /// drag leaving the window with `modifiers` held.
     pub(crate) fn offers(&self, modifiers: Modifiers) -> Option<Allowed> {
+        if self.paper {
+            return Some(Allowed::COPY);
+        }
         let source = if self.recycled.is_some() {
             Source::Recycled
         } else if self.shelf {
@@ -470,6 +507,7 @@ impl DragPreview {
             }
         } else {
             cx.set_global(PendingDragOut {
+                paper: dragged.paper.is_some(),
                 paths,
                 remote: None,
                 image: None,
@@ -522,6 +560,7 @@ impl DragPreview {
         };
         let id = DRAG_ID.fetch_add(1, Ordering::Relaxed) + 1;
         cx.set_global(PendingDragOut {
+            paper: false,
             paths: Vec::new(),
             remote: None,
             image: None,
@@ -610,6 +649,7 @@ impl DragPreview {
             cx.update(|cx| match listed {
                 Ok(Ok(())) if cx.has_active_drag() && DRAG_ID.load(Ordering::Relaxed) == id => {
                     cx.set_global(PendingDragOut {
+                        paper: false,
                         paths,
                         remote: Some(items),
                         image: None,
@@ -1335,6 +1375,10 @@ pub(crate) struct DropPlace {
 }
 
 impl DropPlace {
+    pub(crate) fn paper(tab: crate::spring::Target, id: Option<u64>) -> Self {
+        Self::new(Target::PaperFolder, tab).key(format!("paper-{id:?}"))
+    }
+
     /// A place showing the folder `dest`, as `role`; drops from other programs, and its
     /// countdown, run in `tab`.
     pub(crate) fn folder(
@@ -1561,16 +1605,82 @@ pub(crate) fn told_highlight<E: InteractiveElement>(
 /// Every place that takes file drags takes them through this, so every one does what the drop
 /// policy says and nothing else (a source check keeps it so).
 pub(crate) trait TakesDrops: InteractiveElement + Sized {
+    /// A local drag inserts rows. A drag from another list adds references.
+    fn paper_insertion(self, id: u64, before: Option<usize>, movable: bool) -> Self {
+        self.drag_over::<DraggedFiles>(move |s, d, _, _| {
+            if movable && d.paper == Some(id) {
+                s.border_t_2().border_color(theme::signal())
+            } else {
+                s
+            }
+        })
+        .on_drop(move |d: &DraggedFiles, w, cx| {
+            cx.stop_propagation();
+            let Some(drag) = FileDrag::files(d, cx) else {
+                return;
+            };
+            if !drag
+                .decide(Target::PaperFolder, Zone::Middle, None, w, cx)
+                .accepts
+            {
+                return;
+            }
+            finish_drop(cx);
+            if d.paper != Some(id) {
+                let items = d.items(cx);
+                crate::papers::PaperStore::global(cx).update(cx, |s, cx| {
+                    s.edit(cx, |lib| lib.add(id, items));
+                    s.refresh(cx);
+                });
+                return;
+            }
+            if !movable {
+                return;
+            }
+            crate::papers::PaperStore::global(cx).update(cx, |s, cx| {
+                s.edit(cx, |lib| {
+                    let Some(f) = lib.get(id) else { return };
+                    if f.locked || f.sort != "manual" || f.descending {
+                        return;
+                    }
+                    let moving: std::collections::HashSet<_> = drag.paths.iter().collect();
+                    let ix = before.unwrap_or(f.items.len());
+                    if f.items.get(ix).is_some_and(|i| moving.contains(&i.path)) {
+                        return;
+                    }
+                    let at = f
+                        .items
+                        .iter()
+                        .take(ix)
+                        .filter(|i| !moving.contains(&i.path))
+                        .count();
+                    lib.move_to(id, &drag.paths, at);
+                })
+            });
+        })
+    }
     /// Takes the file drags (from a list, the shelf or another program) the policy lets `place`
     /// take: whether it takes them, its highlight, the drag card's line and the cursor over it,
     /// its countdown, and the drop. Also tells a dragged favorite that it is over a place that
     /// takes drops, where it stays a favorite.
     fn drop_target(self, place: DropPlace) -> Self {
+        let export_dest = matches!(place.target, Target::Folder(_))
+            .then(|| place.dest.clone())
+            .flatten();
+        let d = self.on_drop(move |paper: &crate::workspace::DraggedPaper, _, cx| {
+            if let Some(dest) = &export_dest
+                && dest.is_absolute()
+                && !arke_core::remote::is_remote(dest)
+            {
+                cx.stop_propagation();
+                crate::workspace::paper_page::export_into(paper.id, dest.to_path_buf(), cx);
+            }
+        });
         let place = Rc::new(place);
         let asked = Rc::clone(&place);
         // GPUI asks this for every drop on the element: drags that carry no files (a favorite, a
         // tab) are for the element's own drops to take or not.
-        let d = self.can_drop(move |value, window, cx| {
+        let d = d.can_drop(move |value, window, cx| {
             let decision = FileDrag::of(value, cx).map(|drag| asked.decide(&drag, window, cx));
             if let Look::Told(told) = &asked.look {
                 told.set(decision.is_some_and(|d| d.highlight == Highlight::Into));
@@ -2703,6 +2813,7 @@ mod tests {
     fn a_shelf_drag_goes_out_as_a_copy_or_shortcuts_unless_shift() {
         let out = |shelf: bool, shift: bool| {
             PendingDragOut {
+                paper: false,
                 paths: Vec::new(),
                 remote: None,
                 image: None,

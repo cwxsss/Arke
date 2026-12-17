@@ -35,6 +35,7 @@ impl Owner {
 /// was opened from, are this module's.
 #[derive(Default)]
 pub(super) struct Pages {
+    pub(super) papers: Vec<super::paper_page::PaperPage>,
     /// Open Settings page (holds focus).
     pub(super) settings: Option<super::settings_panel::SettingsPage>,
     /// Open Recycle Bin page.
@@ -115,11 +116,15 @@ impl Pages {
 
     /// The title and icon of the page the list view `view` shows, if one is open there.
     fn title_of(&self, view: EntityId) -> Option<(String, Icon)> {
+        if let Some(page) = self.papers.iter().find(|p| p.owner.view == view) {
+            return Some((page.title.clone(), Icon::Folder));
+        }
         self.kind_of(view).map(|kind| (kind.title(), kind.icon()))
     }
 
     /// Closes every page the list view `view` owns.
     fn close_owned_by(&mut self, view: EntityId) {
+        self.papers.retain(|p| p.owner.view != view);
         if self.settings.as_ref().is_some_and(|p| p.owner.view == view) {
             self.settings = None;
         }
@@ -150,7 +155,10 @@ impl Pages {
             self.welcome.as_mut().map(|p| &mut p.owner),
         ];
         let mut covered = false;
-        for owner in homes.chain(owners.into_iter().flatten()) {
+        for owner in homes
+            .chain(self.papers.iter_mut().map(|p| &mut p.owner))
+            .chain(owners.into_iter().flatten())
+        {
             if owner.view == view {
                 owner.path = Some(path.to_path_buf());
                 covered = true;
@@ -324,6 +332,9 @@ impl Workspace {
 
     /// Removes the page the active tab shows and returns its owner (`None` when a folder shows).
     fn take_shown_page(&mut self) -> Option<Owner> {
+        if let Some(ix) = self.pages.papers.iter().position(|p| self.shows(&p.owner)) {
+            return Some(self.pages.papers.remove(ix).owner);
+        }
         if self.home_open() {
             self.take_home_here().map(|p| p.owner)
         } else if self.settings_open() {
@@ -341,7 +352,8 @@ impl Workspace {
 
     /// Whether a page covers the active tab.
     pub(super) fn page_shown(&self) -> bool {
-        self.home_open()
+        self.shown_paper_id().is_some()
+            || self.home_open()
             || self.settings_open()
             || self.recycle_open()
             || self.whats_new_open()
@@ -378,6 +390,9 @@ impl Workspace {
 
     /// Focus handle of the page the active tab shows, if one covers its list.
     pub(super) fn page_focus(&self, cx: &App) -> Option<gpui::FocusHandle> {
+        if let Some(p) = self.shown_paper() {
+            return Some(p.focus.clone());
+        }
         if self.settings_open() {
             return self.pages.settings.as_ref().map(|p| p.focus.clone());
         }
@@ -404,6 +419,9 @@ impl Workspace {
     /// The icon of the page shown in this list view: [`Self::page_title`] without translating
     /// its name, for what asks on every frame only which page it is, or whether there is one.
     pub(super) fn page_icon(&self, view: EntityId) -> Option<Icon> {
+        if self.pages.papers.iter().any(|p| p.owner.view == view) {
+            return Some(Icon::Folder);
+        }
         self.pages.kind_of(view).map(PageKind::icon)
     }
 
@@ -533,7 +551,8 @@ impl Workspace {
         let page = self
             .page_title(view.entity_id())
             .filter(|_| {
-                self.home_open()
+                self.shown_paper_id().is_some()
+                    || self.home_open()
                     || self.settings_open()
                     || self.recycle_open()
                     || self.whats_new_open()

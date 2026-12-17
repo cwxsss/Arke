@@ -116,12 +116,12 @@ fn pick(cx: &mut VisualTestContext, label: &str) {
 
 /// The actions' keys as stored.
 fn actions_stored(cx: &mut VisualTestContext) -> Vec<String> {
-    current(cx).pane_bar_order.into_iter().take(8).collect()
+    current(cx).pane_bar_order.into_iter().take(9).collect()
 }
 
 /// Shift+Alt with Left moves the button the keyboard is on one place among the ones drawn, Home
 /// to the first: the order is saved for both panes, the keyboard stays on it, and a screen reader
-/// hears its name and new place ("Delete, 4 of 5").
+/// hears its name and new place ("Delete, 5 of 6").
 #[gpui::test]
 fn shift_alt_moves_a_pane_bar_button_and_says_where(cx: &mut TestAppContext) {
     let (_ws, view, cx) = open(cx);
@@ -138,16 +138,17 @@ fn shift_alt_moves_a_pane_bar_button_and_says_where(cx: &mut TestAppContext) {
             "open",
             "cut",
             "copy",
+            "rename",
             "delete",
-            "rename"
+            "batch_rename"
         ]
     );
     assert!(
-        bounds(cx, "sel-delete").left() < bounds(cx, "sel-rename").left(),
+        bounds(cx, "sel-delete").left() < bounds(cx, "sel-batch-rename").left(),
         "drawn where it went"
     );
     assert!(keyboard_on(cx, "sel-delete"), "the keyboard stays on it");
-    assert!(told(cx, &crate::layout::moved_text(Item::Delete, 3, 5)));
+    assert!(told(cx, &crate::layout::moved_text(Item::Delete, 4, 6)));
 
     cx.simulate_keystrokes("alt-shift-home");
     settle(cx);
@@ -161,11 +162,12 @@ fn shift_alt_moves_a_pane_bar_button_and_says_where(cx: &mut TestAppContext) {
             "open",
             "cut",
             "copy",
-            "rename"
+            "rename",
+            "batch_rename"
         ]
     );
     assert!(bounds(cx, "sel-delete").left() < bounds(cx, "sel-open").left());
-    assert!(told(cx, &crate::layout::moved_text(Item::Delete, 0, 5)));
+    assert!(told(cx, &crate::layout::moved_text(Item::Delete, 0, 6)));
     // Already first: nothing moves.
     cx.simulate_keystrokes("alt-shift-left");
     settle(cx);
@@ -254,15 +256,17 @@ fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
             "favorites",
             "tags",
             "recycle_bin",
-            "this_pc",
             "shelf",
+            "paper_folders",
+            "this_pc",
+            "docks",
             "network",
             "tabs"
         ]
     );
     assert_eq!(cursor(cx).as_deref(), Some("section-this-pc-header"));
-    assert!(told(cx, &crate::layout::moved_text(Item::ThisPc, 4, 8)));
-    assert!(bounds(cx, "this-pc-header").top() < bounds(cx, "shelf-row").top());
+    assert!(told(cx, &crate::layout::moved_text(Item::ThisPc, 6, 10)));
+    assert!(bounds(cx, "this-pc-header").top() < bounds(cx, "docks-row").top());
     // Back down: the built-in order again, nothing stored.
     cx.simulate_keystrokes("alt-shift-down");
     settle(cx);
@@ -283,12 +287,14 @@ fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
             "tags",
             "recycle_bin",
             "shelf",
+            "paper_folders",
+            "docks",
             "this_pc",
             "tabs",
             "network"
         ]
     );
-    assert!(told(cx, &crate::layout::moved_text(Item::Tabs, 6, 8)));
+    assert!(told(cx, &crate::layout::moved_text(Item::Tabs, 8, 10)));
     assert!(drawn(cx, "sidebar-places-below"));
     assert!(bounds(cx, "network-header").top() > bounds(cx, "tabs-header").top());
     // Right under the tabs, with the free room below it (#1091).

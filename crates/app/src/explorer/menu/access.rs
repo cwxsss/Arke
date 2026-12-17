@@ -486,7 +486,12 @@ mod access_tests {
         for locale in LOCALES {
             for (menu, names) in &menus {
                 let mut seen: Vec<(char, &str)> = Vec::new();
-                for name in names.split_whitespace() {
+                let selection = names.split_whitespace().any(|name| name == "shelf");
+                let extra = ["batch_rename", "paper_folders", "tags"];
+                for name in names
+                    .split_whitespace()
+                    .chain(extra.into_iter().filter(|_| selection))
+                {
                     let Some(letter) = letter(locale, name) else {
                         assert!(
                             NO_KEY.iter().any(|&(l, n)| l == locale && n == name),

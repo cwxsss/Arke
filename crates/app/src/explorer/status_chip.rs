@@ -199,6 +199,30 @@ impl Explorer {
                             )
                         })
                 }))
+                .when(
+                    self.search.mode
+                        && self
+                            .search
+                            .results
+                            .as_ref()
+                            .is_some_and(|results| !results.hits.is_empty()),
+                    |d| {
+                        d.child(
+                            div()
+                                .id("status-row-save-paper")
+                                .debug_selector(|| "status-row-save-paper".to_owned())
+                                .flex_none()
+                                .cursor_pointer()
+                                .text_color(theme::text_muted())
+                                .underline()
+                                .hover(|s| s.text_color(theme::text()))
+                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                    this.save_search_as_paper_folder(cx);
+                                }))
+                                .child(t!("paper.save_search")),
+                        )
+                    },
+                )
                 .into_any_element(),
         )
     }

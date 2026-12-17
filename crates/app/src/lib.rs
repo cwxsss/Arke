@@ -108,6 +108,7 @@ mod op_queue;
 mod open_request;
 mod page_filter;
 mod palette;
+mod papers;
 // Where Arke keeps its files; part of the platform layer (`platform/src/paths.rs`)
 use platform::paths;
 mod place_names;
@@ -557,6 +558,14 @@ fn app_main(mut args: Args) {
             },
             cx,
         );
+        papers::PaperStore::init(
+            if bench.is_none() {
+                papers::PaperStore::default_path()
+            } else {
+                None
+            },
+            cx,
+        );
         follow_language_setting(&store, cx);
         follow_update_route(&store, cx);
         let remotes = remote_shell::start(&store, cx);
@@ -628,6 +637,7 @@ fn app_main(mut args: Args) {
             });
             update_quiet::mark_resident(resident, background);
             cx.on_app_quit(|cx| {
+                papers::PaperStore::flush(cx);
                 update_quiet::on_quit(cx);
                 platform::sys::before_quit();
                 // The process ends right after: the last lines (why it quit) go in the file first.

@@ -44,9 +44,12 @@ use super::tabdrag::PlaceRow;
 use gpui::px;
 
 mod actions;
+mod docks;
 mod favorites;
 mod layout;
 mod menu;
+mod papers;
+pub(crate) use papers::DraggedPaper;
 mod pin_drag;
 mod sections;
 mod submenu;
@@ -183,6 +186,10 @@ pub(super) enum SidebarAction {
     ShelfRemove(PathBuf),
     /// Go to a shelf item's folder and select it.
     ShelfReveal(PathBuf),
+    /// A command from a paper-folder item or paper-folder sidebar menu.
+    PaperItem(crate::workspace::paper_page::PaperCommand),
+    PaperLink(papers::Link),
+    Dock(super::docks::Action),
     /// A file (a recent file on Home): open it, go to it in its folder, copy its path, show its
     /// properties.
     OpenFile(PathBuf),
@@ -246,6 +253,9 @@ pub(super) struct SidebarProps {
     pub(super) home_open: bool,
     /// The Recycle Bin is showing in the active tab: its row is marked like the current folder.
     pub(super) recycle_open: bool,
+    pub(super) paper_id: Option<u64>,
+    pub(super) docks: Vec<super::docks::DockRow>,
+    pub(super) closed_boards: Vec<String>,
     /// Settings is showing in the active tab: its button is marked, and clicking it closes it.
     pub(super) settings_open: bool,
     /// What's New is showing in the active tab: Back closes it.
@@ -267,6 +277,7 @@ impl SidebarProps {
     /// tab: the folder under it isn't where the user is (#98).
     pub(super) const fn page_shown(&self) -> bool {
         self.home_open
+            || self.paper_id.is_some()
             || self.settings_open
             || self.recycle_open
             || self.whats_new_open
@@ -436,6 +447,8 @@ pub(crate) struct Sidebar {
     /// The favorite being renamed in place (#259).
     pub(super) favorite_rename: Option<FavoriteRename>,
     expanded_tag: Option<String>,
+    paper_rename: Option<papers::Rename>,
+    folded_papers: HashSet<u64>,
     /// The pinned tab being renamed in place.
     pub(super) tab_rename: Option<super::tab_rename::TabRename>,
     /// Folders the tree expanded by itself to show the current folder (#241). They collapse again
@@ -532,6 +545,8 @@ impl Sidebar {
             place_rename: None,
             favorite_rename: None,
             expanded_tag: None,
+            paper_rename: None,
+            folded_papers: HashSet::new(),
             tab_rename: None,
             tree_auto: HashSet::new(),
             followed: None,
@@ -976,6 +991,15 @@ impl Workspace {
         SidebarProps {
             home_open: self.home_open(),
             recycle_open: self.recycle_open(),
+            paper_id: self.shown_paper_id(),
+            docks: self.dock_rows(cx),
+            closed_boards: self
+                .docks
+                .layout
+                .closed
+                .iter()
+                .map(|b| b.name.clone())
+                .collect(),
             settings_open: self.settings_open(),
             whats_new_open: self.whats_new_open(),
             welcome_open: self.welcome_open(),

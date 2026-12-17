@@ -24,6 +24,11 @@ pub(crate) const NAME_MAX: usize = 60;
 /// One saved workspace.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct SavedWorkspace {
+    #[serde(
+        default,
+        skip_serializing_if = "crate::workspace::docks::Layout::is_empty"
+    )]
+    pub(crate) docks: crate::workspace::docks::Layout,
     pub(crate) name: String,
     pub(crate) tabs: Vec<SessionTab>,
     /// The tab that was active when it was saved.
@@ -109,6 +114,7 @@ impl Workspaces {
         }
         let tabs: Vec<SessionTab> = tabs.into_iter().filter(|t| !t.panes.is_empty()).collect();
         let saved = SavedWorkspace {
+            docks: Default::default(),
             active: active.min(tabs.len().saturating_sub(1)),
             name: name.clone(),
             tabs,
@@ -118,6 +124,12 @@ impl Workspaces {
             None => self.list.push(saved),
         }
         Ok(name)
+    }
+
+    pub(crate) fn set_docks(&mut self, name: &str, docks: crate::workspace::docks::Layout) {
+        if let Some(saved) = self.list.iter_mut().find(|w| same_name(&w.name, name)) {
+            saved.docks = docks;
+        }
     }
 
     /// Renames `from` to `to`. Changing only the case of a name is allowed.

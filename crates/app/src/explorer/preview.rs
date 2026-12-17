@@ -426,6 +426,22 @@ pub(crate) struct PaneEdge {
 }
 
 impl Explorer {
+    /// The paper page has its own selection, but shares this pane's preview worker.
+    pub(crate) fn show_paper_preview(
+        &mut self,
+        path: PathBuf,
+        entry: Entry,
+        cx: &mut Context<Self>,
+    ) {
+        let mut props = self.preview_props();
+        props.width = crate::theme::scaled_px(300.);
+        props.bordered = true;
+        self.preview.update(cx, |p, cx| {
+            p.set_props(props, cx);
+            p.show(path, entry, cx);
+        });
+    }
+
     /// The item to preview: the cursor item when it's selected, otherwise the only selected item.
     /// With nothing selected (Esc, a click on empty space, back from another folder) there's
     /// nothing to preview, even though the keyboard cursor still rests on an item; showing it
@@ -654,31 +670,7 @@ impl Explorer {
     /// to the preview, which redraws on its own (this pane doesn't).
     pub(super) fn preview_result(&mut self, event: AppEvent, cx: &mut Context<Self>) {
         let folder_total = matches!(event, AppEvent::PreviewFolderTotal { .. });
-        self.preview.update(cx, |p, cx| match event {
-            AppEvent::Preview { generation, data } => p.handle_preview(generation, data, cx),
-            AppEvent::PanePdfPage(page) => p.handle_pane_pdf_page(page, cx),
-            AppEvent::PreviewText { generation, update } => {
-                p.handle_preview_text(generation, update, cx);
-            }
-            AppEvent::PreviewCreated {
-                generation,
-                created,
-            } => p.handle_preview_created(generation, created, cx),
-            AppEvent::PreviewMedia {
-                generation,
-                details,
-            } => p.handle_preview_media(generation, details, cx),
-            AppEvent::PreviewImages { generation, images } => {
-                p.handle_preview_images(generation, images, cx);
-            }
-            AppEvent::ZoomImage { generation, image } => {
-                p.handle_zoom_image(generation, image, cx);
-            }
-            AppEvent::PreviewFolderTotal { generation, total } => {
-                p.handle_folder_total(generation, total, cx);
-            }
-            _ => {}
-        });
+        self.preview.update(cx, |p, cx| p.receive(event, cx));
         if folder_total && let Some((path, bytes)) = self.preview.read(cx).known_folder_total() {
             self.keep_asked_size(&path, bytes, cx);
         }
@@ -1388,5 +1380,108 @@ mod turn_tests {
         assert_eq!(turned(2, 3, PageTurn::Last), None);
         assert_eq!(turned(0, 1, PageTurn::Next), None);
         assert_eq!(turned(0, 0, PageTurn::Last), None);
+    }
+}
+
+impl PreviewPane {
+    fn receive(&mut self, event: AppEvent, cx: &mut Context<Self>) {
+        match event {
+            AppEvent::Preview { generation, data } => self.handle_preview(generation, data, cx),
+            AppEvent::PanePdfPage(page) => self.handle_pane_pdf_page(page, cx),
+            AppEvent::PreviewText { generation, update } => {
+                self.handle_preview_text(generation, update, cx);
+            }
+            AppEvent::PreviewCreated {
+                generation,
+                created,
+            } => self.handle_preview_created(generation, created, cx),
+            AppEvent::PreviewMedia {
+                generation,
+                details,
+            } => self.handle_preview_media(generation, details, cx),
+            AppEvent::PreviewImages { generation, images } => {
+                self.handle_preview_images(generation, images, cx);
+            }
+            AppEvent::ZoomImage { generation, image } => {
+                self.handle_zoom_image(generation, image, cx);
+            }
+            AppEvent::PreviewFolderTotal { generation, total } => {
+                self.handle_folder_total(generation, total, cx);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Each detached preview has its own read generation and channel. It observes only the
+/// source explorer, so an image arriving cannot restart a read in another pane.
+pub(crate) struct DockPreview {
+    source: Entity<Explorer>,
+    pane: Entity<PreviewPane>,
+    width: Pixels,
+    _changes: gpui::Subscription,
+}
+impl DockPreview {
+    pub(crate) fn bind(
+        slot: &mut Option<Self>,
+        source: &Entity<Explorer>,
+        width: Pixels,
+        cx: &mut gpui::App,
+    ) {
+        if let Some(current) = slot
+            && &current.source == source
+            && current.width == width
+        {
+            return;
+        }
+        let pane = if let Some(old) = slot.take() {
+            old.pane
+        } else {
+            let services = source.read(cx).services.clone();
+            let (tx, rx) = flume::unbounded();
+            cx.new(|cx: &mut Context<PreviewPane>| {
+                cx.spawn(async move |weak, cx| {
+                    while let Ok(event) = rx.recv_async().await {
+                        if weak.update(cx, |pane, cx| pane.receive(event, cx)).is_err() {
+                            break;
+                        }
+                    }
+                })
+                .detach();
+                PreviewPane::new(services, tx, cx)
+            })
+        };
+        let changes = pane.update(cx, |pane, cx| {
+            pane.follow(source, width, cx);
+            cx.observe(source, move |pane, source, cx| {
+                pane.follow(&source, width, cx)
+            })
+        });
+        *slot = Some(Self {
+            source: source.clone(),
+            pane,
+            width,
+            _changes: changes,
+        });
+    }
+    pub(crate) fn view(&self) -> Entity<PreviewPane> {
+        self.pane.clone()
+    }
+}
+impl PreviewPane {
+    fn follow(&mut self, source: &Entity<Explorer>, width: Pixels, cx: &mut Context<Self>) {
+        let explorer = source.read(cx);
+        let mut props = explorer.preview_props();
+        let target = explorer.preview_target();
+        props.look_open = false;
+        props.look_leaving = None;
+        props.width = width;
+        props.bordered = false;
+        self.set_props(props, cx);
+        if let Some((path, entry)) = target {
+            self.show(path, entry, cx);
+        } else {
+            self.forget(cx);
+        }
     }
 }

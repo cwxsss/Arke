@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, Bounds, Context, Entity, Pixels, Window};
 
-use super::menu::{line_before, menu_access, menu_checked, menu_glyph};
+use super::menu::{base_menu_checked, line_before, menu_access, menu_glyph};
 use super::{SidebarAction, SidebarRow, row};
 use crate::explorer::{Explorer, SideMenu, SideRow, SideRows};
 use crate::settings::SettingsStore;
@@ -65,7 +65,7 @@ fn side_rows(
             label: label.clone(),
             access,
             icon: menu_glyph(action),
-            checked: menu_checked(action),
+            checked: base_menu_checked(action),
             line_before: lines && line_before(rows, ix),
             shortcut: shortcut(action),
         })

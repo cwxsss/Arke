@@ -256,7 +256,9 @@ impl Sidebar {
                     .path(Icon::Shelf.path())
                     .size(theme::icon())
                     .flex_none()
-                    .text_color(theme::text_muted()),
+                    .text_color(theme::text_muted())
+                    .id("shelf-dock-handle")
+                    .on_drag(super::docks::Section(super::docks::Source::Shelf,t!("shelf.title").into_owned()),|s,_,_,cx|cx.new(|_|s.clone())),
             )
             .child(
                 div()
@@ -269,6 +271,7 @@ impl Sidebar {
                         div()
                             .min_w_0()
                             .truncate()
+                            .font_weight(theme::FW_STRONG)
                             .child(t!("shelf.title").into_owned()),
                     )
                     // The chevron follows the name, as on a heading: seen on hover, and always

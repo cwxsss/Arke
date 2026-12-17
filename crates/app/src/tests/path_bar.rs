@@ -31,6 +31,46 @@ pub(super) fn crumbs(cx: &mut VisualTestContext) -> Vec<String> {
         .collect()
 }
 
+/// Walking up twice and then down one level keeps the deepest link available.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn ancestor_navigation_keeps_the_descendant_chain(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\a", vec![dir("b"), dir("other")]);
+    fs.insert_dir(r"C:\a\b", vec![dir("c")]);
+    fs.insert_dir(r"C:\a\b\c", vec![]);
+    fs.insert_dir(r"C:\a\other", vec![]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\a\b\c");
+    wait_until(cx, &view, "load child", loaded(r"C:\a\b\c"));
+
+    let full_path = crumbs(cx);
+    assert!(full_path.ends_with(&["a".into(), "b".into(), "c".into()]));
+    click_drawn(cx, "crumb-2");
+    wait_until(cx, &view, "load parent", loaded(r"C:\a\b"));
+    assert_eq!(crumbs(cx), full_path);
+    click_drawn(cx, "crumb-1");
+    wait_until(cx, &view, "load ancestor", loaded(r"C:\a"));
+    assert_eq!(crumbs(cx), full_path);
+    click_drawn(cx, "crumb-2");
+    wait_until(cx, &view, "revisit child", loaded(r"C:\a\b"));
+    assert_eq!(crumbs(cx), full_path);
+    click_drawn(cx, "crumb-3");
+    wait_until(cx, &view, "reopen deepest link", loaded(r"C:\a\b\c"));
+    assert_eq!(crumbs(cx), full_path);
+    click_drawn(cx, "up");
+    wait_until(cx, &view, "up to parent", loaded(r"C:\a\b"));
+    click_drawn(cx, "up");
+    wait_until(cx, &view, "up", loaded(r"C:\a"));
+    assert_eq!(crumbs(cx), full_path);
+
+    // A different branch drops the retained chain instead of showing stale descendants.
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from(r"C:\a\other"), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "load sibling", loaded(r"C:\a\other"));
+    assert!(crumbs(cx).ends_with(&["a".into(), "other".into()]));
+}
+
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn path_bar_expands_environment_variables(cx: &mut TestAppContext) {

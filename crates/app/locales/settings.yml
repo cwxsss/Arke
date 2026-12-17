@@ -1636,6 +1636,30 @@ settings.one_tab_per_folder:
   fr: "Un onglet par dossier"
   ko: "폴더당 탭 1개"
   th: "หนึ่งแท็บต่อโฟลเดอร์"
+settings.double_click_close_tab:
+  en: Double-click a top tab to close it
+  zh-TW: 雙擊頂部分頁關閉
+  zh-CN: 双击顶栏标签页关闭
+  de: Doppelklick auf eine obere Registerkarte zum Schließen
+  es: Cerrar una pestaña superior con doble clic
+  pt-BR: Fechar uma guia superior com duplo clique
+  ja: 上部タブをダブルクリックして閉じる
+  ru: Закрывать верхнюю вкладку двойным щелчком
+  fr: Fermer un onglet supérieur par double-clic
+  ko: 상단 탭을 두 번 클릭하여 닫기
+  th: ดับเบิลคลิกแท็บด้านบนเพื่อปิด
+settings.right_click_close_tab:
+  en: Right-click a top tab to close it
+  zh-TW: 右鍵點擊頂部分頁關閉
+  zh-CN: 右击顶栏标签页关闭
+  de: Obere Registerkarte mit Rechtsklick schließen
+  es: Cerrar una pestaña superior con clic derecho
+  pt-BR: Fechar uma guia superior com clique direito
+  ja: 上部タブを右クリックして閉じる
+  ru: Закрывать верхнюю вкладку правой кнопкой
+  fr: Fermer un onglet supérieur par clic droit
+  ko: 상단 탭을 마우스 오른쪽 버튼으로 닫기
+  th: คลิกขวาที่แท็บด้านบนเพื่อปิด
 settings.new_tab:
   en: "When you press Ctrl+T or +"
   zh-TW: "按 Ctrl+T 或「+」時"

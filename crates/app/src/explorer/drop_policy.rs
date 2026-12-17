@@ -256,11 +256,7 @@ impl Allowed {
         links: true,
     };
 
-    /// A copy only (a browser's files).
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "what a program allows is read from its drag")
-    )]
+    /// A copy only (a browser's files or a paper folder).
     pub(crate) const COPY: Self = Self {
         copy: true,
         moves: false,
@@ -302,6 +298,9 @@ pub(crate) enum Target {
     RecycleBin,
     /// The shelf: its sidebar row or the rail's Shelf button.
     Shelf,
+    /// A list of references, also accepting items dragged out of another list.
+    PaperFolder,
+    Pinboard,
     /// Where folders are added to the favorites and nothing else: a gap between favorites, the
     /// Favorites heading, the "Add to favorites" slot.
     FavoritesGap,
@@ -310,7 +309,9 @@ pub(crate) enum Target {
     /// The path bar's "..." (its collapsed levels).
     MoreLevels,
     /// A tab showing a page (Home, Settings, the Recycle Bin).
-    TabPage { active: bool },
+    TabPage {
+        active: bool,
+    },
     /// The sidebar, where nothing under the pointer takes a drop.
     SidebarSpace,
     /// Outside the window: the drag goes on in Windows.
@@ -567,6 +568,8 @@ pub(crate) enum Label {
     Shortcut,
     Choose,
     AddToShelf,
+    AddToPaper,
+    AddToBoard,
     AddFavorite,
     Recycle,
     DeletePermanently,
@@ -584,6 +587,8 @@ impl Label {
             Self::Shortcut => "dnd.menu_shortcut",
             Self::Choose => "dnd.will_ask",
             Self::AddToShelf => "menu.add_to_shelf",
+            Self::AddToPaper => "paper.add_to",
+            Self::AddToBoard => "dock.pin_drop",
             Self::AddFavorite => "sidebar.add_favorite",
             Self::Recycle => "op.recycle",
             Self::DeletePermanently => "recycle.purge",
@@ -721,7 +726,7 @@ fn files(input: &DropInput<'_>) -> DropDecision {
         Target::Folder(role) => into_folder(input, role),
         Target::Program => open_with(input),
         Target::RecycleBin => recycle(input),
-        Target::Shelf => shelf(input),
+        Target::Shelf | Target::PaperFolder | Target::Pinboard => shelf(input),
         Target::Back => refused(Some(Label::NoTarget), Some(spring(SpringAction::Back))),
         Target::MoreLevels => refused(Some(Label::NoTarget), Some(spring(SpringAction::Levels))),
         Target::TabPage { active } => {
@@ -956,7 +961,10 @@ fn recycle(input: &DropInput<'_>) -> DropDecision {
 }
 
 fn shelf(input: &DropInput<'_>) -> DropDecision {
-    if !matches!(input.source, Source::Files | Source::External) {
+    let paper = matches!(input.target, Target::PaperFolder | Target::Pinboard);
+    if !(matches!(input.source, Source::Files | Source::External)
+        || paper && input.source == Source::Shelf)
+    {
         return refused(Some(Label::NoTarget), None);
     }
     // The shelf holds references: what the cursor shows is a shortcut, or a copy if the program
@@ -969,7 +977,13 @@ fn shelf(input: &DropInput<'_>) -> DropDecision {
         accepts: true,
         ole_effect: Some(shown.effect()),
         highlight: Highlight::AddTo,
-        label: Some(Label::AddToShelf),
+        label: Some(if input.target == Target::Pinboard {
+            Label::AddToBoard
+        } else if paper {
+            Label::AddToPaper
+        } else {
+            Label::AddToShelf
+        }),
         keys_matter: false,
         spring: None,
     }
@@ -1038,6 +1052,8 @@ fn favorite(target: Target) -> DropDecision {
         Target::Folder(_)
         | Target::Program
         | Target::Shelf
+        | Target::PaperFolder
+        | Target::Pinboard
         | Target::Back
         | Target::MoreLevels
         | Target::TabPage { .. }
@@ -2431,6 +2447,8 @@ mod tests {
             Label::Shortcut,
             Label::Choose,
             Label::AddToShelf,
+            Label::AddToPaper,
+            Label::AddToBoard,
             Label::AddFavorite,
             Label::Recycle,
             Label::DeletePermanently,

@@ -150,12 +150,22 @@ impl Sidebar {
                     });
                 }),
             );
-        self.nav_row(
+        let header = self.nav_row(
             header,
             SharedString::from(format!("section-{id}")),
             false,
             move || heading_row(section, collapsed),
             self.workspace.clone(),
+        );
+        use crate::workspace::docks::{Section, Source};
+        let source = match section {
+            SidebarSection::Favorites => Source::Favorites,
+            SidebarSection::PaperFolders => Source::Papers,
+            _ => return header,
+        };
+        header.on_drag(
+            Section(source, section_id(section).1.to_string()),
+            |s, _, _, cx| cx.new(|_| s.clone()),
         )
     }
 
@@ -230,6 +240,8 @@ pub(super) fn section_id(section: SidebarSection) -> (&'static str, SharedString
         SidebarSection::Network => ("network-header", t!("sidebar.network")),
         // The Shelf's row, not a heading; the name is what the menu of the empty space lists.
         SidebarSection::Shelf => ("shelf-row", t!("shelf.title")),
+        SidebarSection::PaperFolders => ("paper-folders-row", t!("paper.title")),
+        SidebarSection::Docks => ("docks-row", t!("dock.title")),
         // The Recycle Bin's row, not a heading, as for the Shelf.
         SidebarSection::RecycleBin => ("open-recycle", t!("recycle.title")),
     };
@@ -246,6 +258,8 @@ const fn section_icon(section: SidebarSection) -> Icon {
         SidebarSection::ThisPc => Icon::Drive,
         SidebarSection::Network => Icon::Globe,
         SidebarSection::Shelf => Icon::Shelf,
+        SidebarSection::PaperFolders => Icon::Folder,
+        SidebarSection::Docks => Icon::Window,
         SidebarSection::RecycleBin => Icon::Trash,
     }
 }

@@ -329,7 +329,7 @@ fn sorting_by_size_uses_folder_sizes(cx: &mut TestAppContext) {
             .all(|n| matches!(v.folder_size(n), FolderSize::Known { fresh: true, .. }))
     };
     wait_until(cx, &view, "folder sizes", all_sized);
-    cx.simulate_keystrokes("c");
+    cx.simulate_keystrokes("home down down");
     assert_eq!(
         view.update(cx, |v, _| selected_name(v)).as_deref(),
         Some("c-mid")

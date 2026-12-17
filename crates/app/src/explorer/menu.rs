@@ -159,6 +159,7 @@ pub(crate) enum MenuCommand {
     Copy,
     Paste,
     Rename,
+    BatchRename,
     Delete,
     /// Delete's key with Shift: no Recycle Bin, after asking (Shift+Delete).
     DeleteForever,
@@ -281,6 +282,10 @@ pub(crate) enum MenuCommand {
     FreeUpSpace,
     /// Put the targets on the shelf.
     AddToShelf,
+    /// Put the targets in a selected paper folder.
+    AddToPaperFolder(u64),
+    /// Create a paper folder and put the targets in it.
+    NewPaperFolder,
     /// Split view, from the pane row's "⋯": synchronized browsing on or off.
     ToggleSync,
     /// Split view, from the pane row's "⋯": compare the two folders, or stop.
@@ -330,7 +335,7 @@ const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::Cut | C::DropMove | C::MoveToPeer => Icon::Cut,
         C::Copy | C::CopyAddress | C::DropCopy | C::CopyToPeer | C::CopyText => Icon::Copy,
         C::Paste => Icon::Paste,
-        C::Rename | C::EditAddress => Icon::Rename,
+        C::Rename | C::BatchRename | C::EditAddress => Icon::Rename,
         C::Delete | C::DeleteForever | C::ClearHistory | C::DropRecycle | C::DropDelete => {
             Icon::Trash
         }
@@ -358,6 +363,7 @@ const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::ToggleSearchNetwork | C::SearchInFolder => Icon::Search,
         C::FreeUpSpace => Icon::Cloud,
         C::AddToShelf => Icon::Shelf,
+        C::AddToPaperFolder(_) | C::NewPaperFolder => Icon::FolderPlus,
         C::ToggleSync => Icon::Link,
         C::ToggleCompare => Icon::Compare,
         _ => return None,

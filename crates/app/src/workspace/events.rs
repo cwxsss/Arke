@@ -38,7 +38,7 @@ pub(crate) fn reopen_path_after_sign_in(asked: PathBuf, signed_in: &Path) -> Pat
 
 impl Workspace {
     /// A remote folder needs a login: asks for it, with the key file saved for that server.
-    fn remote_login(
+    pub(super) fn remote_login(
         &mut self,
         path: &Path,
         view: &Entity<Explorer>,
@@ -68,7 +68,7 @@ impl Workspace {
 
     /// Right-click on a folder of a path bar: the sidebar's menu for it (#257). A drive or share
     /// root is the place itself, with its own rows.
-    fn show_folder_menu(
+    pub(super) fn show_folder_menu(
         &mut self,
         path: &Path,
         position: gpui::Point<gpui::Pixels>,
@@ -174,9 +174,11 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let Some((tab_ix, pane_ix)) = self.locate(source) else {
+            self.dock_event(source, event, window, cx);
             return;
         };
         match event {
+            ExplorerEvent::OpenPaperFolder { id } => self.open_paper(*id, window, cx),
             ExplorerEvent::OpenInNewTab { path, activate } => {
                 self.open_child_tab(tab_ix, path.clone(), *activate, window, cx);
             }

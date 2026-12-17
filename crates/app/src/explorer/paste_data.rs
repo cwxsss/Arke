@@ -37,7 +37,7 @@ fn stamp(shell: &dyn Shell) -> String {
 }
 
 /// `[year, month, day, hour, minute, second]` of a time in UTC.
-fn utc_parts(time: SystemTime) -> [u16; 6] {
+pub(super) fn utc_parts(time: SystemTime) -> [u16; 6] {
     let secs = time.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let (y, m, d) = arke_core::time::civil_from_days(i64::try_from(secs / 86_400).unwrap_or(0));
     let part = |n: i64| u16::try_from(n).unwrap_or(0);

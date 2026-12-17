@@ -19,6 +19,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let ids = self.restore_tabs(session, true, window, cx);
+        self.restore_docks(&session.docks, window, cx);
         self.restore_shown_workspace(session.workspace.as_ref(), &ids, None);
         self.active = session.active.min(self.tabs.len() - 1);
         self.keep_pins_first();
@@ -70,6 +71,9 @@ impl Workspace {
             }
         }
         let ids = self.restore_tabs(&session, false, window, cx);
+        if !session.docks.is_empty() {
+            self.restore_docks(&session.docks, window, cx);
+        }
         self.restore_shown_workspace(session.workspace.as_ref(), &ids, kept_in_workspace);
         self.keep_pins_first();
         self.active = self
@@ -199,6 +203,9 @@ impl Workspace {
             if start != crate::settings::StartLocation::LastSession {
                 // Only the pinned tabs come back, in front of the folder asked for.
                 let pinned = store.settings.last_pinned_tabs();
+                if let Some(front) = store.settings.last_windows().first() {
+                    self.restore_docks(&front.session.docks, window, cx);
+                }
                 if !pinned.tabs.is_empty() {
                     self.restore_session_before(&pinned, window, cx);
                 }
@@ -226,7 +233,11 @@ impl Workspace {
         // Pinned tabs come back whatever the start location is; with the last tabs they are part
         // of the session, and another open window has them already.
         let mut pinned = None;
+        let mut restore_layout = None;
         if start != crate::settings::StartLocation::LastSession && !other_explorer_windows(cx) {
+            if let Some(front) = store.settings.last_windows().first() {
+                restore_layout = Some(front.session.docks.clone());
+            }
             pinned = Some(store.settings.last_pinned_tabs()).filter(|s| !s.tabs.is_empty());
         }
         match start {
@@ -268,6 +279,9 @@ impl Workspace {
         }
         // The start tab is in place (Home page, last folder...): the pinned tabs go in front of it
         // and it stays the active one.
+        if let Some(layout) = restore_layout {
+            self.restore_docks(&layout, window, cx);
+        }
         if let Some(pinned) = pinned {
             self.restore_session_before(&pinned, window, cx);
         }

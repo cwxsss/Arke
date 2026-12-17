@@ -777,6 +777,18 @@ menu.rename:
   fr: "Renommer"
   ko: "이름 바꾸기"
   th: "เปลี่ยนชื่อ"
+menu.batch_rename:
+  en: Batch rename
+  zh-TW: 批次重新命名
+  zh-CN: 批量重命名
+  de: Mehrere umbenennen
+  es: Cambiar nombres por lotes
+  pt-BR: Renomear em lote
+  ja: 一括名前変更
+  ru: "Пакетное переименование"
+  fr: "Renommer par lots"
+  ko: "일괄 이름 바꾸기"
+  th: "เปลี่ยนชื่อเป็นชุด"
 menu.delete:
   en: Delete
   zh-TW: 刪除
@@ -2005,6 +2017,54 @@ access.choose_other:
   fr: "C"
   ko: "C"
   th: "C"
+access.batch_rename:
+  en: "1"
+  zh-TW: "1"
+  zh-CN: "1"
+  de: "1"
+  es: "1"
+  pt-BR: "1"
+  ja: "1"
+  ru: "1"
+  fr: "1"
+  ko: "1"
+  th: "1"
+access.paper_folders:
+  en: "2"
+  zh-TW: "2"
+  zh-CN: "2"
+  de: "2"
+  es: "2"
+  pt-BR: "2"
+  ja: "2"
+  ru: "2"
+  fr: "2"
+  ko: "2"
+  th: "2"
+access.tags:
+  en: "3"
+  zh-TW: "3"
+  zh-CN: "3"
+  de: "3"
+  es: "3"
+  pt-BR: "3"
+  ja: "3"
+  ru: "3"
+  fr: "3"
+  ko: "3"
+  th: "3"
+access.paper_new:
+  en: "N"
+  zh-TW: "N"
+  zh-CN: "N"
+  de: "N"
+  es: "N"
+  pt-BR: "N"
+  ja: "N"
+  ru: "N"
+  fr: "N"
+  ko: "N"
+  th: "N"
 access.shelf:
   en: "L"
   zh-TW: "L"

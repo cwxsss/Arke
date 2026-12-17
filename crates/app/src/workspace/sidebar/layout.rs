@@ -247,6 +247,8 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let settings = &SettingsStore::global(cx).read(cx).settings;
+        let paper_hidden = settings.is_hidden(SidebarSection::PaperFolders);
+        let dock_hidden = settings.is_hidden(SidebarSection::Docks);
         let this_pc_collapsed = settings.is_collapsed(SidebarSection::ThisPc);
         let this_pc_hidden = settings.is_hidden(SidebarSection::ThisPc);
         let network_collapsed = settings.is_collapsed(SidebarSection::Network);
@@ -343,6 +345,30 @@ impl Sidebar {
                             items.push(section_rule("shelf-row"));
                         }
                         items.extend(self.render_shelf(indented, cx));
+                    }
+                }
+                Item::PaperFolders => {
+                    if paper_hidden {
+                        if editing {
+                            items.push(hidden_section_row(Item::PaperFolders));
+                        }
+                    } else {
+                        if rule && !under_favorites {
+                            items.push(section_rule("paper-folders-row"));
+                        }
+                        items.extend(self.render_paper_folders(cx));
+                    }
+                }
+                Item::Docks => {
+                    if dock_hidden {
+                        if editing {
+                            items.push(hidden_section_row(Item::Docks));
+                        }
+                    } else {
+                        if rule && !under_favorites && last != Some(Item::PaperFolders) {
+                            items.push(section_rule("docks-row"));
+                        }
+                        items.extend(self.render_dock_section(cx));
                     }
                 }
                 Item::ThisPc => {

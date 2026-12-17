@@ -2825,6 +2825,26 @@ pub(crate) fn bring_to_front(window: WindowRef, also: Option<u32>) {
     }
 }
 
+/// Monitor and physical width under a dragged panel. Each display can use a different DPI.
+pub(crate) fn dock_monitor(x: i32, y: i32) -> Option<(gpui::DisplayId, i32)> {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
+    };
+    let mut info = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: the screen point is passed by value.
+    let monitor = unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST) };
+    // SAFETY: info is a writable MONITORINFO with cbSize set, and the monitor came from GDI.
+    let found = unsafe { GetMonitorInfoW(monitor, &raw mut info) };
+    found.as_bool().then_some((
+        gpui::DisplayId::new(monitor.0 as u64),
+        info.rcMonitor.right - info.rcMonitor.left,
+    ))
+}
+
 /// Moves Arke's window `hwnd` so its content is at `bounds`, in the logical pixels gpui gives
 /// windows on the monitor `monitor` (whose bounds in those pixels are `screen`). Neither activates
 /// it nor changes which window is in front.

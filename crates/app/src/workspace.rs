@@ -29,6 +29,7 @@ use crate::theme::{self, UiFont as _};
 
 mod arrange;
 mod dialogs;
+pub(crate) mod docks;
 mod drag_watch;
 mod edit_layout;
 mod events;
@@ -41,6 +42,7 @@ mod nav;
 mod pages;
 mod palette_overlay;
 mod panes;
+pub(crate) mod paper_page;
 pub(crate) mod pindrop;
 mod place_rename;
 mod rail;
@@ -78,7 +80,8 @@ pub(crate) use report_page::{ReportDraft, ReportNote};
 pub(crate) use settings_panel::SettingsPanel;
 pub(crate) use settings_panel::{OpenSettings, flyout_switch};
 pub(crate) use sidebar::{
-    DraggedPin, leave_drive_everywhere, reload_places_everywhere, reload_remote_everywhere,
+    DraggedPaper, DraggedPin, leave_drive_everywhere, reload_places_everywhere,
+    reload_remote_everywhere,
 };
 pub(crate) use tabmove::MovedTab;
 // Tests check that tooltips stay hidden while a menu is open.
@@ -444,6 +447,7 @@ pub(crate) struct Workspace {
     /// The pages open in this window's tabs: Home, Settings, Recycle Bin, What's new
     /// (`pages.rs` keeps them).
     pages: pages::Pages,
+    docks: docks::Docks,
     /// What this window does once settings load.
     startup: Startup,
     /// Opened at the default place, before the settings were read: they say where it goes.
@@ -580,6 +584,13 @@ impl Workspace {
                 (MENU_KEYS.contains(&key) || letter) && !event.keystroke.modifiers.modified();
             let _ = weak.update(cx, |this, cx| {
                 // The layout editor takes the keys while it is open (`edit_layout.rs`).
+                if this.edit.is_none()
+                    && this.menu.is_none()
+                    && this.dock_key(&event.keystroke, window, cx)
+                {
+                    cx.stop_propagation();
+                    return;
+                }
                 if this.layout_editor_key(&event.keystroke, window, cx) {
                     cx.stop_propagation();
                     return;
@@ -622,6 +633,7 @@ impl Workspace {
             // "Follow Windows" accent: the system color may have just changed.
             this.sync_look(window, cx);
             this.recycle_refresh(cx);
+            crate::papers::PaperStore::global(cx).update(cx, crate::papers::PaperStore::refresh);
             this.home_refresh(cx);
             // A folder pinned to Quick Access in File Explorer shows up in the favorites (#45).
             let places = this.active_view().read(cx).places.to_vec();
@@ -683,6 +695,7 @@ impl Workspace {
             dialogs: dialogs::Dialogs::default(),
             saved: saved::Saved::new(),
             pages: pages::Pages::default(),
+            docks: docks::Docks::default(),
             startup: if start_default {
                 Startup::Default
             } else {

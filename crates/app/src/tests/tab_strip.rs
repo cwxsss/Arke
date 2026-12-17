@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use gpui::{Bounds, Modifiers, MouseButton, Pixels, Point, px, size};
+use gpui::{Bounds, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point, px, size};
 
 use super::*;
 use crate::theme;
@@ -148,6 +148,113 @@ fn offset(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> Pixels {
 fn press(cx: &mut VisualTestContext, at: Point<Pixels>) {
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    settle(cx);
+}
+
+fn setting_close_gestures(cx: &mut VisualTestContext, double: bool, right: bool) {
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| {
+                    st.double_click_close_tab = double;
+                    st.right_click_close_tab = right;
+                },
+                cx,
+            );
+        });
+    });
+    settle(cx);
+}
+
+fn double_click(cx: &mut VisualTestContext, at: Point<Pixels>) {
+    cx.simulate_event(MouseDownEvent {
+        button: MouseButton::Left,
+        position: at,
+        modifiers: Modifiers::none(),
+        click_count: 2,
+        first_mouse: false,
+    });
+    cx.simulate_event(MouseUpEvent {
+        button: MouseButton::Left,
+        position: at,
+        modifiers: Modifiers::none(),
+        click_count: 2,
+    });
+    settle(cx);
+}
+
+fn right_click(cx: &mut VisualTestContext, at: Point<Pixels>, modifiers: Modifiers) {
+    cx.simulate_mouse_down(at, MouseButton::Right, modifiers);
+    cx.simulate_mouse_up(at, MouseButton::Right, modifiers);
+    settle(cx);
+}
+
+#[gpui::test]
+fn double_click_closes_a_horizontal_tab_when_enabled(cx: &mut TestAppContext) {
+    let (ws, cx) = strip_with_tabs(cx, 2, 2, 1200.);
+    setting_close_gestures(cx, true, false);
+    let at = bounds(cx, "tab-1").center();
+    double_click(cx, at);
+    assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 1);
+}
+
+#[gpui::test]
+fn right_click_closes_a_horizontal_tab_when_enabled(cx: &mut TestAppContext) {
+    let (ws, cx) = strip_with_tabs(cx, 2, 2, 1200.);
+    setting_close_gestures(cx, false, true);
+    let at = bounds(cx, "tab-1").center();
+    right_click(cx, at, Modifiers::none());
+    assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 1);
+}
+
+#[gpui::test]
+fn shift_right_click_keeps_the_tab_menu_when_right_close_is_enabled(cx: &mut TestAppContext) {
+    let (ws, cx) = strip_with_tabs(cx, 2, 2, 1200.);
+    setting_close_gestures(cx, false, true);
+    let at = bounds(cx, "tab-1").center();
+    right_click(cx, at, Modifiers::shift());
+    assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 2);
+    let labels = super::side_menus::labels(cx).expect("Shift+right-click opens the tab menu");
+    assert!(
+        labels
+            .iter()
+            .any(|label| label == &t!("sidebar.close_tab").into_owned()),
+        "{labels:?}"
+    );
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+}
+
+#[gpui::test]
+fn close_gestures_leave_pinned_and_vertical_tabs_alone(cx: &mut TestAppContext) {
+    let (ws, cx) = strip_with_tabs(cx, 2, 2, 1200.);
+    setting_close_gestures(cx, true, true);
+    ws.update(cx, |ws, cx| ws.toggle_pin(1, cx));
+    settle(cx);
+    // Pinning moves the tab into the pinned prefix, so it is tab 0 now.
+    let at = bounds(cx, "tab-0").center();
+    double_click(cx, at);
+    right_click(cx, at, Modifiers::none());
+    assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 2);
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.tab_layout = crate::settings::TabLayout::Vertical,
+                cx,
+            );
+        });
+    });
+    settle(cx);
+    cx.simulate_resize(size(px(1200.), px(1080.)));
+    settle(cx);
+    let at = bounds(cx, "tab-1").center();
+    double_click(cx, at);
+    right_click(cx, at, Modifiers::none());
+    assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 2);
+    cx.simulate_keystrokes("escape");
     settle(cx);
 }
 

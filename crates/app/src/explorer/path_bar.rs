@@ -40,7 +40,8 @@ use rust_i18n::t;
 
 use super::drop_policy::{Role, Target as DropTarget};
 use super::{
-    AppEvent, DropPlace, Explorer, ExplorerEvent, Look, TakesDrops as _, kind_icon, spawn_thread,
+    AppEvent, DropPlace, Explorer, ExplorerEvent, Look, TakesDrops as _, kind_icon, same_folder,
+    spawn_thread,
 };
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -203,6 +204,8 @@ pub(super) struct PathBar {
     pub(super) home: Option<FocusHandle>,
     /// Width of the title bar slot the bar fills.
     pub(super) slot: SlotWidth,
+    /// The deepest path just left when moving up, scoped to this pane.
+    pub(super) breadcrumb_trail: Option<PathBuf>,
 }
 
 impl PathBar {
@@ -217,6 +220,7 @@ impl PathBar {
             editing: false,
             home: None,
             slot: SlotWidth::default(),
+            breadcrumb_trail: None,
         }
     }
 
@@ -859,32 +863,45 @@ impl Explorer {
     // ───────────────────────── Rendering ─────────────────────────
 
     /// The folder's breadcrumbs, a renamed drive or network place under its name.
-    fn display_crumbs(&self) -> Vec<(String, PathBuf)> {
+    fn display_crumbs(&self) -> (Vec<(String, PathBuf)>, usize) {
         let mut crumbs = self
             .display_path()
             .map_or_default(arke_core::path::breadcrumbs);
+        let current = crumbs.len().saturating_sub(1);
+        if let Some(end) = &self.path_bar.breadcrumb_trail
+            && let Some((_, here)) = crumbs.last()
+        {
+            // Use the same segments as the normal bar, including shares and remote paths.
+            let trail = arke_core::path::breadcrumbs(end);
+            if let Some(at) = trail.iter().position(|(_, path)| same_folder(path, here)) {
+                crumbs.extend(trail.into_iter().skip(at + 1));
+            }
+        }
         for (label, path) in &mut crumbs {
             if let Some(name) = crate::place_names::shown_name(&self.display.place_names, path) {
                 *label = name;
             }
         }
-        crumbs
+        (crumbs, current)
     }
 
     /// The drawn width of each breadcrumb (with its leading ›), and of the "…" piece.
-    fn crumb_widths(crumbs: &[(String, PathBuf)], window: &Window) -> (Vec<Pixels>, Pixels) {
+    fn crumb_widths(
+        crumbs: &[(String, PathBuf)],
+        current: usize,
+        window: &Window,
+    ) -> (Vec<Pixels>, Pixels) {
         // Laid out rounded up to whole pixels, as every text is.
         let text_w = |text: &str, size: Pixels, weight: gpui::FontWeight| {
             super::top_bar::text_width(text, size, weight, window).ceil()
         };
         let pad = theme::s_6() * 2.;
-        let last = crumbs.len().saturating_sub(1);
         let widths = crumbs
             .iter()
             .enumerate()
             .map(|(i, (label, _))| {
                 // Same sizes as `crumb_piece`: the current folder is larger and semibold.
-                let (size, weight) = if i == last {
+                let (size, weight) = if i == current {
                     (theme::fs_15(), theme::FW_STRONG)
                 } else {
                     (theme::fs_14(), gpui::FontWeight::NORMAL)
@@ -942,7 +959,7 @@ impl Explorer {
         px(2.) + theme::s_4() * 2. + theme::s_20() * 3. + path_blank_min() + magnifier
     }
 
-    /// Segments to draw (index, name and path; None is the collapsed "…"), total count, the
+    /// Segments to draw (index, name and path; None is the collapsed "…"), current index, the
     /// collapsed segments, and the least blank end after them.
     ///
     /// The whole path shows whenever it fits the bar; only when it doesn't do levels collapse
@@ -962,22 +979,19 @@ impl Explorer {
         Vec<(String, PathBuf)>,
         Pixels,
     ) {
-        let crumbs = self.display_crumbs();
-        let total = crumbs.len();
+        let (mut crumbs, current) = self.display_crumbs();
         // Too narrow even for "… › current folder" (a split pane in a small window): just the
         // current folder. Up still goes up.
         let slot = self.path_bar.slot.get();
-        if compact && total > 1 && slot > px(0.) && slot < theme::scaled_px(140.) {
-            let hidden = crumbs[..total - 1].to_vec();
-            let current = crumbs.into_iter().last();
+        if compact && current > 0 && slot > px(0.) && slot < theme::scaled_px(140.) {
             return (
-                vec![(total - 1, current)],
-                total,
-                hidden,
+                vec![(current, crumbs.get(current).cloned())],
+                current,
+                crumbs[..current].to_vec(),
                 path_blank_tight(),
             );
         }
-        let (hide, tight) = self.crumbs_to_hide(&crumbs, compact, window);
+        let (hide, tight) = self.crumbs_to_hide(&mut crumbs, current, compact, window);
         let blank = if tight {
             path_blank_tight()
         } else {
@@ -989,10 +1003,10 @@ impl Explorer {
                 .enumerate()
                 .map(|(i, c)| (i, Some(c)))
                 .collect();
-            return (shown, total, Vec::new(), blank);
+            return (shown, current, Vec::new(), blank);
         };
         let hidden = crumbs[hide.clone()].to_vec();
-        let mut shown = Vec::with_capacity(total - hidden.len() + 1);
+        let mut shown = Vec::with_capacity(crumbs.len() - hidden.len() + 1);
         for (i, crumb) in crumbs.into_iter().enumerate() {
             if i == hide.start {
                 shown.push((i, None));
@@ -1001,7 +1015,7 @@ impl Explorer {
                 shown.push((i, Some(crumb)));
             }
         }
-        (shown, total, hidden, blank)
+        (shown, current, hidden, blank)
     }
 
     /// Levels to collapse so the breadcrumbs fit the path bar as laid out on the last frame
@@ -1010,7 +1024,8 @@ impl Explorer {
     /// folder shows.
     fn crumbs_to_hide(
         &self,
-        crumbs: &[(String, PathBuf)],
+        crumbs: &mut Vec<(String, PathBuf)>,
+        current: usize,
         compact: bool,
         window: &Window,
     ) -> (Option<std::ops::Range<usize>>, bool) {
@@ -1020,14 +1035,37 @@ impl Explorer {
         }
         // Shrunk for the search box: just "… › current folder".
         if compact {
-            return ((crumbs.len() > 1).then(|| 0..crumbs.len() - 1), true);
+            crumbs.truncate(current + 1);
+            return ((current > 0).then_some(0..current), true);
         }
         // The slot is the bar's share of the pane row and what the rest left over, the same in
         // every folder (`Explorer::row_layout`, #528): the levels fold to fit it. Search results
         // shown here take the room of their tag too (#562).
         let avail = slot - self.path_chrome() - self.search_tag_width(window);
-        let (widths, more) = Self::crumb_widths(crumbs, window);
-        super::layout::fit_crumbs(&widths, avail, more, path_blank_min() - path_blank_tight())
+        let (mut widths, more) = Self::crumb_widths(crumbs, current, window);
+        let spare = path_blank_min() - path_blank_tight();
+        if current + 1 < widths.len() {
+            // Reserve room for a contiguous run of descendants. Fold the ancestors as usual,
+            // treating the current level and retained links as one protected last segment.
+            let mut used = widths[current];
+            let prefix = if current > 0 {
+                more.min(widths[0])
+            } else {
+                Pixels::ZERO
+            };
+            let mut keep = current + 1;
+            for width in &widths[keep..] {
+                if prefix + used + *width > avail {
+                    break;
+                }
+                used += *width;
+                keep += 1;
+            }
+            crumbs.truncate(keep);
+            widths.truncate(current + 1);
+            widths[current] = used;
+        }
+        super::layout::fit_crumbs(&widths, avail, more, spare)
     }
 
     /// The path bar's slot in the pane row: the bar fills it. `compact`: the slot is narrow, so it
@@ -1184,8 +1222,8 @@ impl Explorer {
         // On Home (#479) the bar reads "Home": no folder, so no levels, no trailing › and no
         // tag; the leading › still lists the drives and places to jump to.
         let on_home = self.path_bar.on_home();
-        let (crumbs, blank) = if on_home {
-            (vec![home_crumb()], path_blank_min())
+        let (crumbs, blank, last_visible) = if on_home {
+            (vec![home_crumb()], path_blank_min(), None)
         } else {
             self.crumb_elements(compact, window, cx)
         };
@@ -1206,7 +1244,8 @@ impl Explorer {
             .map(|(label, filter)| path_tag_element(label, filter, cx));
         // Trailing ›: subfolders of the current folder (left out while the bar is shrunk).
         let tail_open = open_menu == Some(Menu::Tail);
-        let tail = current_dir
+        let tail = last_visible
+            .or(current_dir)
             .filter(|_| !compact && search_tag.is_none())
             .map(|dir| Self::tail_chevron(dir, tail_open, cx));
         // Tabs in the title bar: the magnifier at the bar's end turns it into the search box.
@@ -1289,9 +1328,12 @@ impl Explorer {
         compact: bool,
         window: &Window,
         cx: &mut Context<Self>,
-    ) -> (Vec<AnyElement>, Pixels) {
-        let (shown, total, hidden, blank) = self.shown_crumbs(compact, window);
-        let last = total.saturating_sub(1);
+    ) -> (Vec<AnyElement>, Pixels, Option<PathBuf>) {
+        let (shown, last, hidden, blank) = self.shown_crumbs(compact, window);
+        let last_visible = shown
+            .last()
+            .and_then(|(_, c)| c.as_ref())
+            .map(|(_, p)| p.clone());
         let popup_parent = self
             .path_bar
             .popup
@@ -1367,7 +1409,7 @@ impl Explorer {
                     .into_any_element()
             })
             .collect();
-        (elements, blank)
+        (elements, blank, last_visible)
     }
 
     /// Overlays below the path bar: the › folder menu or autocomplete while typing.

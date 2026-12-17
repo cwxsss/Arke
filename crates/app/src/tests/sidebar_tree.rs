@@ -56,7 +56,9 @@ fn window_following<'a>(
     wait_until(cx, &view, "load", |v| {
         loaded(start)(v) && v.places.len() > 1
     });
-    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(900.)));
+    // Keep the expanded This PC path visible after the paper-folder and dock sections were
+    // added to the sidebar.
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(1400.)));
     refresh(cx);
     (ws, cx)
 }

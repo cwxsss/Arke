@@ -600,7 +600,11 @@ impl Explorer {
     }
 
     /// Esc: clears the filter first, then the selection.
-    pub(super) fn escape(&mut self, _: &Escape, _: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn escape(&mut self, _: &Escape, window: &mut Window, cx: &mut Context<Self>) {
+        if self.batch_rename.is_some() {
+            self.close_batch_rename(window, cx);
+            return;
+        }
         if self.filter_history_open {
             self.filter_history_open = false;
             cx.notify();
@@ -756,7 +760,7 @@ impl Explorer {
     /// thread. Shortcuts (`.lnk`) to folders open in Arke instead of Explorer. A file whose type
     /// Windows opens with Arke itself isn't handed over: that would only start Arke with it again,
     /// over and over (#913); the tab says so instead.
-    pub(super) fn open_file(&self, path: PathBuf, cx: &mut App) {
+    pub(crate) fn open_file(&self, path: PathBuf, cx: &mut App) {
         // Opened files rank first among same-name results in "This PC" search.
         crate::search_history::SearchHistory::record(&path, false, cx);
         let shell = Arc::clone(&self.services.shell);
@@ -1207,11 +1211,18 @@ impl Explorer {
         }
         // K plays or pauses the video Quick Look plays (Space closes Quick Look, as ever).
         // F switches it to fullscreen and back.
-        if (text.eq_ignore_ascii_case("k") && self.video_toggle_play(cx))
-            || (text.eq_ignore_ascii_case("f") && self.video_toggle_fullscreen(cx))
-        {
-            cx.stop_propagation();
-            return;
+        if self.quick_look.open {
+            // Keep player keys out of the list filter even for audio or a failed decoder.
+            if text.eq_ignore_ascii_case("k") {
+                self.video_toggle_play(cx);
+                cx.stop_propagation();
+                return;
+            }
+            if text.eq_ignore_ascii_case("f") {
+                self.video_toggle_fullscreen(cx);
+                cx.stop_propagation();
+                return;
+            }
         }
         if text == " " && self.search.mode && self.similar_focused() {
             self.toggle_similar(cx);

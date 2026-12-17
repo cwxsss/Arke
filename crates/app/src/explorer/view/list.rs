@@ -224,7 +224,9 @@ impl Explorer {
             .map_or_default(|t| self.services.shell.format_time(t));
         // As it is shown: a folder's localized name (#370), no extension while they are hidden
         // (#880).
-        let name = self.shown_name_of(entry);
+        let name = self
+            .batch_label(&entry.name)
+            .map_or_else(|| self.shown_name_of(entry), |(name, _)| name.clone());
         let target = self
             .link_target_text(entry)
             .map_or_default(|target| target.to_string());
@@ -483,10 +485,18 @@ impl Explorer {
             .flex()
             .items_center()
             .gap(theme::s_12())
+            .when_some(self.batch_label(&entry.name), |d, (_, error)| {
+                d.text_color(if *error {
+                    theme::danger()
+                } else {
+                    theme::signal()
+                })
+            })
             .child(name_cell(
                 entry,
                 rename_input,
-                self.shown_name_of(entry),
+                self.batch_label(&entry.name)
+                    .map_or_else(|| self.shown_name_of(entry), |(name, _)| name.clone()),
                 RenamePlace::Row,
                 Some(press),
                 rename_box_h(self.row_height()),
@@ -830,7 +840,8 @@ impl Explorer {
                 // rather than clipping the sides.
                 .text_ellipsis()
                 .text_size(theme::fs_12())
-                .child(self.shown_name_of(entry))
+                .when_some(self.batch_label(&entry.name),|d,(_,error)|d.text_color(if *error{theme::danger()}else{theme::signal()}))
+                .child(self.batch_label(&entry.name).map_or_else(||self.shown_name_of(entry),|(name,_)|name.clone()))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _: &gpui::MouseDownEvent, _, _| {

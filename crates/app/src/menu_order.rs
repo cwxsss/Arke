@@ -15,7 +15,7 @@ use std::cell::RefCell;
 
 /// The entries in their built-in order: a folder's menu, top to bottom (the folder
 /// background's "View" with the "New" it comes after there).
-pub(crate) const DEFAULT: [&str; 20] = [
+pub(crate) const DEFAULT: [&str; 23] = [
     "open",
     "new_tab",
     "new",
@@ -29,12 +29,15 @@ pub(crate) const DEFAULT: [&str; 20] = [
     "move_new_folder",
     "new_window",
     "open_with",
+    "batch_rename",
     "shelf",
+    "paper_folders",
     "cloud",
     "copy_path",
     "relative_path",
     "reveal",
     "properties",
+    "tags",
     "more_options",
 ];
 
@@ -233,30 +236,34 @@ mod tests {
         // Unknown and repeated keys are dropped; missing ones go after their built-in neighbor.
         let order = resolve(&keys(&["properties", "bogus", "open", "properties"]));
         assert_eq!(
-            &order[..4],
-            ["properties", "more_options", "open", "new_tab"]
+            &order[..5],
+            ["properties", "tags", "more_options", "open", "new_tab"]
         );
         assert_eq!(order.len(), DEFAULT.len());
         assert_eq!(order.last(), Some(&"reveal"));
         // An entry added in a later version: right after the one before it, wherever that went.
         let mut saved_before: Vec<&str> =
             DEFAULT.iter().copied().filter(|k| *k != "shelf").collect();
-        let open_with = saved_before.iter().position(|k| *k == "open_with").unwrap();
+        let open_with = saved_before
+            .iter()
+            .position(|k| *k == "batch_rename")
+            .unwrap();
         let key = saved_before.remove(open_with);
         saved_before.insert(0, key);
         let order = resolve(&keys(&saved_before));
-        assert_eq!(&order[..2], ["open_with", "shelf"]);
+        assert_eq!(&order[..2], ["batch_rename", "shelf"]);
         assert_eq!(order.len(), DEFAULT.len());
     }
 
     #[test]
     fn only_a_changed_order_is_stored() {
         assert!(stored(&DEFAULT).is_empty());
-        let order = moved(&DEFAULT, DEFAULT.len() - 2, 0);
+        let properties = DEFAULT.iter().position(|k| *k == "properties").unwrap();
+        let order = moved(&DEFAULT, properties, 0);
         assert_eq!(order[0], "properties");
         assert_eq!(stored(&order).len(), DEFAULT.len());
         // Moved back: nothing to store again.
-        assert!(stored(&moved(&order, 0, DEFAULT.len() - 2)).is_empty());
+        assert!(stored(&moved(&order, 0, properties)).is_empty());
         assert_eq!(ranks(&[]), None);
         assert_eq!(
             ranks(&keys(&DEFAULT)),
@@ -309,7 +316,8 @@ mod tests {
     #[test]
     fn a_moved_entry_joins_the_group_it_lands_in() {
         // Copy path dragged right under Open: it joins Open's group; its own keeps its separator.
-        let order = moved(&DEFAULT, 15, 1);
+        let copy_path = DEFAULT.iter().position(|k| *k == "copy_path").unwrap();
+        let order = moved(&DEFAULT, copy_path, 1);
         assert_eq!(
             arranged(&FOLDER, &order),
             [

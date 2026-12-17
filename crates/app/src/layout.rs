@@ -90,6 +90,7 @@ pub(crate) enum Item {
     Cut,
     Copy,
     Rename,
+    BatchRename,
     Delete,
     Sort,
     /// The view switcher (Details, Icons, Columns); hidden, View options stands in for it.
@@ -109,6 +110,9 @@ pub(crate) enum Item {
     /// The Shelf's row and its items, under the Recycle Bin as built; it moves on its own since
     /// 0.13 (#1028).
     Shelf,
+    /// Curated paper folders that reference files in their original locations.
+    PaperFolders,
+    Docks,
     ThisPc,
     Network,
     /// The vertical tabs (with the tabs on top, the sidebar has none).
@@ -128,6 +132,7 @@ impl Region {
                 Item::Cut,
                 Item::Copy,
                 Item::Rename,
+                Item::BatchRename,
                 Item::Delete,
             ],
             Self::PaneTools => &[
@@ -144,6 +149,8 @@ impl Region {
                 Item::Tags,
                 Item::RecycleBin,
                 Item::Shelf,
+                Item::PaperFolders,
+                Item::Docks,
                 Item::ThisPc,
                 Item::Network,
                 Item::Tabs,
@@ -199,7 +206,7 @@ impl Area {
 
 impl Item {
     /// Every item.
-    pub(crate) const ALL: [Self; 27] = [
+    pub(crate) const ALL: [Self; 30] = [
         Self::Back,
         Self::Forward,
         Self::Refresh,
@@ -212,6 +219,7 @@ impl Item {
         Self::Cut,
         Self::Copy,
         Self::Rename,
+        Self::BatchRename,
         Self::Delete,
         Self::Sort,
         Self::View,
@@ -224,6 +232,8 @@ impl Item {
         Self::Tags,
         Self::RecycleBin,
         Self::Shelf,
+        Self::PaperFolders,
+        Self::Docks,
         Self::ThisPc,
         Self::Network,
         Self::Tabs,
@@ -244,6 +254,7 @@ impl Item {
             Self::Cut => "cut",
             Self::Copy => "copy",
             Self::Rename => "rename",
+            Self::BatchRename => "batch_rename",
             Self::Delete => "delete",
             Self::Sort => "sort",
             Self::View => "view",
@@ -256,6 +267,8 @@ impl Item {
             Self::Tags => "tags",
             Self::RecycleBin => "recycle_bin",
             Self::Shelf => "shelf",
+            Self::PaperFolders => "paper_folders",
+            Self::Docks => "docks",
             Self::ThisPc => "this_pc",
             Self::Network => "network",
             Self::Tabs => "tabs",
@@ -275,6 +288,7 @@ impl Item {
             | Self::Cut
             | Self::Copy
             | Self::Rename
+            | Self::BatchRename
             | Self::Delete => Region::PaneActions,
             Self::Sort | Self::View | Self::Sync | Self::Compare | Self::Preview | Self::Split => {
                 Region::PaneTools
@@ -284,6 +298,8 @@ impl Item {
             | Self::Tags
             | Self::RecycleBin
             | Self::Shelf
+            | Self::PaperFolders
+            | Self::Docks
             | Self::ThisPc
             | Self::Network
             | Self::Tabs => Region::Sidebar,
@@ -320,6 +336,7 @@ impl Item {
             Self::Cut => t!("sel.cut"),
             Self::Copy => t!("sel.copy"),
             Self::Rename => t!("sel.rename"),
+            Self::BatchRename => t!("sel.batch_rename"),
             Self::Delete => t!("sel.delete"),
             Self::Sort => t!("view.sort"),
             Self::View => t!("layout.view"),
@@ -332,6 +349,8 @@ impl Item {
             Self::Tags => t!("sidebar.tags"),
             Self::RecycleBin => t!("recycle.title"),
             Self::Shelf => t!("shelf.title"),
+            Self::PaperFolders => t!("paper.title"),
+            Self::Docks => t!("dock.title"),
             Self::ThisPc => t!("sidebar.this_pc"),
             Self::Network => t!("sidebar.network"),
             Self::Tabs => t!("sidebar.tabs"),
@@ -346,6 +365,8 @@ impl Item {
             Self::Tags => SidebarSection::Tags,
             Self::RecycleBin => SidebarSection::RecycleBin,
             Self::Shelf => SidebarSection::Shelf,
+            Self::PaperFolders => SidebarSection::PaperFolders,
+            Self::Docks => SidebarSection::Docks,
             Self::ThisPc => SidebarSection::ThisPc,
             Self::Network => SidebarSection::Network,
             _ => return None,
@@ -360,6 +381,8 @@ impl Item {
             SidebarSection::Tags => Self::Tags,
             SidebarSection::RecycleBin => Self::RecycleBin,
             SidebarSection::Shelf => Self::Shelf,
+            SidebarSection::PaperFolders => Self::PaperFolders,
+            SidebarSection::Docks => Self::Docks,
             SidebarSection::ThisPc => Self::ThisPc,
             SidebarSection::Network => Self::Network,
         }
@@ -380,6 +403,7 @@ impl Item {
             "sel-cut" => Self::Cut,
             "sel-copy" => Self::Copy,
             "sel-rename" => Self::Rename,
+            "sel-batch-rename" => Self::BatchRename,
             "sel-delete" => Self::Delete,
             "sort-options" => Self::Sort,
             // View options is part of the switcher, and stands in for it when it is hidden.
@@ -966,6 +990,8 @@ mod tests {
                 "tags",
                 "recycle_bin",
                 "shelf",
+                "paper_folders",
+                "docks",
                 "this_pc",
                 "tabs",
                 "network"
@@ -991,7 +1017,8 @@ mod tests {
                 "open",
                 "cut",
                 "copy",
-                "rename"
+                "rename",
+                "batch_rename"
             ]
         );
         assert_eq!(
@@ -1011,11 +1038,12 @@ mod tests {
             Item::Cut,
             Item::Copy,
             Item::Rename,
+            Item::BatchRename,
             Item::Delete,
         ];
         assert_eq!(
             move_among(&mut s, Item::Delete, &shown, KeyMove::Earlier),
-            Some((3, 5))
+            Some((4, 6))
         );
         assert_eq!(
             keys(&order(Region::PaneActions, &s)),
@@ -1026,20 +1054,22 @@ mod tests {
                 "open",
                 "cut",
                 "copy",
+                "rename",
                 "delete",
-                "rename"
+                "batch_rename"
             ]
         );
         let shown = [
             Item::Open,
             Item::Cut,
             Item::Copy,
-            Item::Delete,
             Item::Rename,
+            Item::Delete,
+            Item::BatchRename,
         ];
         assert_eq!(
             move_among(&mut s, Item::Delete, &shown, KeyMove::First),
-            Some((0, 5))
+            Some((0, 6))
         );
         assert_eq!(
             keys(&order(Region::PaneActions, &s)),
@@ -1051,7 +1081,8 @@ mod tests {
                 "open",
                 "cut",
                 "copy",
-                "rename"
+                "rename",
+                "batch_rename"
             ]
         );
         // Already first: it stays.
@@ -1061,6 +1092,7 @@ mod tests {
             Item::Cut,
             Item::Copy,
             Item::Rename,
+            Item::BatchRename,
         ];
         assert_eq!(
             move_among(&mut s, Item::Delete, &shown, KeyMove::Earlier),
@@ -1069,7 +1101,7 @@ mod tests {
         // Back where it was built: nothing stored.
         assert_eq!(
             move_among(&mut s, Item::Delete, &shown, KeyMove::Last),
-            Some((4, 5))
+            Some((5, 6))
         );
         assert!(s.pane_bar_order.is_empty(), "{:?}", s.pane_bar_order);
         // The Shelf moves on its own (#1028).
@@ -1103,7 +1135,7 @@ mod tests {
     fn an_item_moves_to_a_place_among_the_ones_drawn() {
         let mut s = Settings::default();
         let shown = Region::PaneActions.items();
-        assert_eq!(move_to(&mut s, Item::Delete, shown, 3), Some((3, 8)));
+        assert_eq!(move_to(&mut s, Item::Delete, shown, 3), Some((3, 9)));
         assert_eq!(
             keys(&order(Region::PaneActions, &s)),
             [
@@ -1114,18 +1146,19 @@ mod tests {
                 "open",
                 "cut",
                 "copy",
-                "rename"
+                "rename",
+                "batch_rename"
             ]
         );
         let shown = order(Region::PaneActions, &s);
-        assert_eq!(move_to(&mut s, Item::Paste, &shown, 5), Some((5, 8)));
+        assert_eq!(move_to(&mut s, Item::Paste, &shown, 5), Some((5, 9)));
         assert_eq!(
             keys(&order(Region::PaneActions, &s))[..6],
             ["new_folder", "peer", "delete", "open", "cut", "paste"]
         );
         let shown = order(Region::PaneActions, &s);
         assert_eq!(move_to(&mut s, Item::Paste, &shown, 5), None);
-        assert_eq!(move_to(&mut s, Item::Paste, &shown, 8), None);
+        assert_eq!(move_to(&mut s, Item::Paste, &shown, 9), None);
         assert_eq!(move_to(&mut s, Item::Refresh, &[Item::Refresh], 0), None);
     }
 

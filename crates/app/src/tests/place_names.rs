@@ -80,7 +80,10 @@ fn window_on(
         loaded(r"C:\a")(v) && v.places.len() > 2
     });
     change(cx, |st| st.net_places = vec![PathBuf::from(SHARE)]);
-    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(900.)));
+    // Keep the full places list in the visible test area. The sidebar now includes the
+    // paper-folder and dock sections, so the old 900 px viewport could leave mapped drives
+    // below the scroll viewport and route a menu click to the row underneath.
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(1400.)));
     refresh(cx);
     (ws, cx)
 }
@@ -329,7 +332,7 @@ fn the_name_shows_wherever_the_drive_does(cx: &mut TestAppContext) {
     rename(&ws, cx, DRIVE, DRIVE_ROW, "Backup");
     // "Search in this folder" on the drive, from C:\a: the search box names the drive. Wide
     // enough for the box to show its whole placeholder, which a screen reader reads as its name.
-    cx.simulate_resize(gpui::size(gpui::px(1600.), gpui::px(900.)));
+    cx.simulate_resize(gpui::size(gpui::px(1600.), gpui::px(1400.)));
     let search_in_drive = |cx: &mut VisualTestContext| {
         view.update_in(cx, |v, window, cx| {
             v.search_in_folder(PathBuf::from(DRIVE), window, cx);

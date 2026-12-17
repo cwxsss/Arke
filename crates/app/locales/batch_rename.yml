@@ -1,0 +1,242 @@
+_version: 2
+
+batch.title:
+  en: Batch rename
+  zh-TW: 批次重新命名
+  zh-CN: 批量重命名
+  de: Mehrere umbenennen
+  es: Cambiar nombres por lotes
+  pt-BR: Renomear em lote
+  ja: 一括名前変更
+  ru: "Пакетное переименование"
+  fr: "Renommer par lots"
+  ko: "일괄 이름 바꾸기"
+  th: "เปลี่ยนชื่อเป็นชุด"
+batch.find:
+  en: Find
+  zh-TW: 尋找
+  zh-CN: 查找
+  de: Suchen
+  es: Buscar
+  pt-BR: Localizar
+  ja: 検索
+  ru: "Найти"
+  fr: "Rechercher"
+  ko: "찾기"
+  th: "ค้นหา"
+batch.replace:
+  en: Replace with
+  zh-TW: 取代為
+  zh-CN: 替换为
+  de: Ersetzen durch
+  es: Reemplazar por
+  pt-BR: Substituir por
+  ja: 置換後
+  ru: "Заменить на"
+  fr: "Remplacer par"
+  ko: "바꿀 내용"
+  th: "แทนที่ด้วย"
+batch.regex:
+  en: Regular expression
+  zh-TW: 正規表示式
+  zh-CN: 正则表达式
+  de: Regulärer Ausdruck
+  es: Expresión regular
+  pt-BR: Expressão regular
+  ja: 正規表現
+  ru: "Регулярное выражение"
+  fr: "Expression régulière"
+  ko: "정규식"
+  th: "นิพจน์ทั่วไป"
+batch.preset_name:
+  en: Preset name
+  zh-TW: 預設名稱
+  zh-CN: 预设名称
+  de: Presetname
+  es: Nombre del ajuste
+  pt-BR: Nome da predefinição
+  ja: プリセット名
+  ru: "Имя пресета"
+  fr: "Nom du préréglage"
+  ko: "프리셋 이름"
+  th: "ชื่อค่าที่ตั้งไว้"
+batch.parameter:
+  en: Rule parameter
+  zh-TW: 規則參數
+  zh-CN: 规则参数
+  de: Regelparameter
+  es: Parámetro de regla
+  pt-BR: Parâmetro da regra
+  ja: ルールパラメータ
+  ru: "Параметр правила"
+  fr: "Paramètre de règle"
+  ko: "규칙 매개변수"
+  th: "พารามิเตอร์กฎ"
+batch.preset_save:
+  en: Save preset
+  zh-TW: 儲存預設
+  zh-CN: 保存预设
+  de: Preset speichern
+  es: Guardar ajuste
+  pt-BR: Salvar predefinição
+  ja: プリセットを保存
+  ru: "Сохранить пресет"
+  fr: "Enregistrer le préréglage"
+  ko: "프리셋 저장"
+  th: "บันทึกค่าที่ตั้งไว้"
+batch.ready:
+  en: Ready
+  zh-TW: 就緒
+  zh-CN: 就绪
+  de: Bereit
+  es: Listo
+  pt-BR: Pronto
+  ja: 準備完了
+  ru: "Готово"
+  fr: "Prêt"
+  ko: "준비됨"
+  th: "พร้อม"
+batch.conflict:
+  en: Conflict
+  zh-TW: 衝突
+  zh-CN: 冲突
+  de: Konflikt
+  es: Conflicto
+  pt-BR: Conflito
+  ja: 競合
+  ru: "Конфликт"
+  fr: "Conflit"
+  ko: "충돌"
+  th: "ขัดแย้ง"
+batch.invalid:
+  en: Invalid
+  zh-TW: 無效
+  zh-CN: 无效
+  de: Ungültig
+  es: No válido
+  pt-BR: Inválido
+  ja: 無効
+  ru: "Недопустимо"
+  fr: "Invalide"
+  ko: "잘못됨"
+  th: "ไม่ถูกต้อง"
+batch.unchanged:
+  en: Unchanged
+  zh-TW: 未變更
+  zh-CN: 未更改
+  de: Unverändert
+  es: Sin cambios
+  pt-BR: Inalterado
+  ja: 変更なし
+  ru: "Без изменений"
+  fr: "Inchangé"
+  ko: "변경 없음"
+  th: "ไม่เปลี่ยน"
+batch.add_affix:
+  en: + Affix
+  zh-TW: + 前後綴
+  zh-CN: + 前后缀
+  de: + Präfix/Suffix
+  es: + Prefijo/sufijo
+  pt-BR: + Prefixo/sufixo
+  ja: + 接頭辞/接尾辞
+  ru: "+ Префикс/суффикс"
+  fr: "+ Préfixe/suffixe"
+  ko: "+ 접두사/접미사"
+  th: "+ คำนำหน้า/ท้าย"
+batch.add_number:
+  en: + Number
+  zh-TW: + 編號
+  zh-CN: + 序号
+  de: + Nummer
+  es: + Número
+  pt-BR: + Número
+  ja: + 番号
+  ru: "+ Номер"
+  fr: "+ Numéro"
+  ko: "+ 번호"
+  th: "+ ตัวเลข"
+batch.add_case:
+  en: + Case
+  zh-TW: + 大小寫
+  zh-CN: + 大小写
+  de: + Groß-/Kleinschreibung
+  es: + Mayúsculas/minúsculas
+  pt-BR: + Maiúsculas/minúsculas
+  ja: + 大文字/小文字
+  ru: "+ Регистр"
+  fr: "+ Casse"
+  ko: "+ 대소문자"
+  th: "+ ตัวพิมพ์"
+batch.add_extension:
+  en: + Extension
+  zh-TW: + 副檔名
+  zh-CN: + 扩展名
+  de: + Erweiterung
+  es: + Extensión
+  pt-BR: + Extensão
+  ja: + 拡張子
+  ru: "+ Расширение"
+  fr: "+ Extension"
+  ko: "+ 확장자"
+  th: "+ นามสกุล"
+batch.add_date:
+  en: + Date
+  zh-TW: + 日期
+  zh-CN: + 日期
+  de: + Datum
+  es: + Fecha
+  pt-BR: + Data
+  ja: + 日付
+  ru: "+ Дата"
+  fr: "+ Date"
+  ko: "+ 날짜"
+  th: "+ วันที่"
+batch.add_template:
+  en: + Template
+  zh-TW: + 範本
+  zh-CN: + 模板
+  de: + Vorlage
+  es: + Plantilla
+  pt-BR: + Modelo
+  ja: + テンプレート
+  ru: "+ Шаблон"
+  fr: "+ Modèle"
+  ko: "+ 템플릿"
+  th: "+ แม่แบบ"
+batch.add_remove:
+  en: + Remove
+  zh-TW: + 刪除
+  zh-CN: + 删除
+  de: + Entfernen
+  es: + Quitar
+  pt-BR: + Remover
+  ja: + 削除
+  ru: "+ Удалить"
+  fr: "+ Supprimer"
+  ko: "+ 제거"
+  th: "+ ลบ"
+batch.cancel:
+  en: Cancel
+  zh-TW: 取消
+  zh-CN: 取消
+  de: Abbrechen
+  es: Cancelar
+  pt-BR: Cancelar
+  ja: キャンセル
+  ru: "Отмена"
+  fr: "Annuler"
+  ko: "취소"
+  th: "ยกเลิก"
+batch.apply:
+  en: Apply
+  zh-TW: 套用
+  zh-CN: 应用
+  de: Anwenden
+  es: Aplicar
+  pt-BR: Aplicar
+  ja: 適用
+  ru: "Применить"
+  fr: "Appliquer"
+  ko: "적용"
+  th: "ใช้"

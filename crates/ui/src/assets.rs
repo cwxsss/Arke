@@ -54,6 +54,7 @@ icons![
     Copy => "copy",
     Paste => "paste",
     Rename => "rename",
+    BatchRename => "batch-rename",
     Trash => "trash",
     More => "more",
     Grip => "grip",

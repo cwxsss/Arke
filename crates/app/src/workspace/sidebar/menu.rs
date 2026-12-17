@@ -63,6 +63,7 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::RevealFile(_) | A::ShelfReveal(_) | A::HistoryJump { .. } | A::TimelineStep { .. } => {
             Icon::Folder
         }
+        A::PaperItem(_) | A::PaperLink(_) | A::Dock(_) => return None,
         A::EjectDrive(_) => Icon::ArrowUp,
         A::FormatDrive(_) => Icon::Drive,
         A::DiskCleanup(_) | A::EmptyRecycleBin => Icon::Trash,
@@ -155,6 +156,9 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::MoreOptions(_) => "more",
         A::HidePlace(_) => "hide_place",
         A::MapDrive
+        | A::PaperItem(_)
+        | A::PaperLink(_)
+        | A::Dock(_)
         | A::RemoveRecent(_)
         | A::SetSidebarPeek(_)
         | A::ToggleFollow(_)
@@ -204,7 +208,10 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::OpenRecycleInNewTab
         | A::OpenFile(_)
         | A::RevealFile(_)
-        | A::ShelfReveal(_) => 0,
+        | A::ShelfReveal(_)
+        | A::PaperItem(_)
+        | A::PaperLink(_)
+        | A::Dock(_) => 0,
         A::TogglePin(_)
         | A::MoveToList(_)
         | A::MoveToTiles(_)
@@ -257,7 +264,7 @@ const fn menu_group(action: &SidebarAction) -> u8 {
 }
 
 /// Whether a row shows a check: a setting the row turns off, which is on.
-pub(super) const fn menu_checked(action: &SidebarAction) -> bool {
+pub(super) const fn base_menu_checked(action: &SidebarAction) -> bool {
     matches!(
         action,
         SidebarAction::ToggleFollow(true) | SidebarAction::FavoritesAsList(true)
@@ -320,6 +327,8 @@ fn favorite_file_menu(path: &Path) -> Vec<SidebarRow> {
 }
 
 pub(in crate::workspace) struct SidebarMenu {
+    /// Detached docks draw their menus relative to their own client area.
+    dock_host: Option<gpui::WindowId>,
     /// Where it was opened.
     pub(super) position: Point<Pixels>,
     pub(super) items: Vec<(SharedString, SidebarAction)>,
@@ -369,6 +378,16 @@ fn menu_detail(action: &SidebarAction) -> Option<SharedString> {
 }
 
 impl Workspace {
+    /// Whether a menu row reflects an option currently enabled on this workspace.
+    /// Dock rows are stateful, so their check marks follow the live panel instead of
+    /// being encoded in the action itself.
+    fn menu_checked(&self, action: &SidebarAction) -> bool {
+        match action {
+            SidebarAction::Dock(command) => self.docks.layout.checked(command),
+            _ => base_menu_checked(action),
+        }
+    }
+
     /// The menu of a favorite in the sidebar, on a tile or in the list.
     pub(super) fn favorite_menu(&self, path: &Path, cx: &mut Context<Self>) -> Vec<SidebarRow> {
         self.folder_menu(path, MenuFor::Favorite, cx)
@@ -624,6 +643,10 @@ impl Workspace {
             cues.pressed();
         }
         self.menu = Some(SidebarMenu {
+            dock_host: cx
+                .active_window()
+                .filter(|w| super::super::docks::is_host(*w))
+                .map(|w| w.window_id()),
             position,
             access: menu_access(&items),
             cues,
@@ -703,7 +726,12 @@ impl Workspace {
     #[cfg(test)]
     pub(crate) fn menu_checks(&self) -> Option<Vec<bool>> {
         let menu = self.menu.as_ref()?;
-        Some(menu.items.iter().map(|(_, a)| menu_checked(a)).collect())
+        Some(
+            menu.items
+                .iter()
+                .map(|(_, a)| self.menu_checked(a))
+                .collect(),
+        )
     }
 
     /// The window the open menu is drawn in.
@@ -878,7 +906,7 @@ impl Workspace {
             .iter()
             .enumerate()
             .map(|(ix, (label, action))| {
-                let checked = menu_checked(action);
+                let checked = self.menu_checked(action);
                 div()
                     .id(("sidebar-menu-a11y", ix))
                     .a11y_menu_item(
@@ -911,6 +939,12 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
+        let host = window.window_handle();
+        if self.menu.as_ref().is_some_and(|m| {
+            m.dock_host != super::super::docks::is_host(host).then(|| host.window_id())
+        }) {
+            return None;
+        }
         self.sync_sub_menu(window, cx);
         self.sync_menu_keys(window, cx);
         let told = self.told_menu_rows(cx);
@@ -1073,16 +1107,24 @@ impl Workspace {
             let enabled = self.menu_row_enabled(&action);
             // "Expand to open folder" in the menu of the sidebar's empty space has its check, and
             // "Show all as list" in the Favorites heading's.
-            let checked = menu_checked(&action);
+            let checked = self.menu_checked(&action);
             // A history folder is drawn as a folder; the other rows get their command's icon.
-            let glyph = if folder { None } else { menu_glyph(&action) };
+            // A checked option gets a visible check in the mark column. This keeps the
+            // state legible for mouse users as well as through the aria-checked attribute.
+            let glyph = if checked {
+                Some(Icon::Check)
+            } else if folder {
+                None
+            } else {
+                menu_glyph(&action)
+            };
             let mark = div()
                 .size(theme::icon())
                 .flex_none()
                 .flex()
                 .items_center()
                 .justify_center()
-                .when(folder, |d| {
+                .when(folder && !checked, |d| {
                     d.child(kind_icon(FileKind::Folder, theme::icon()))
                 })
                 .children(glyph.map(|glyph| {

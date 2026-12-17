@@ -264,8 +264,16 @@ impl Workspace {
         }
         let snapshot = self.workspace_snapshot(cx);
         let base = self.name_from_tabs(snapshot.tabs.len(), cx);
-        let panel =
-            cx.new(|cx| WorkspacesPanel::new(snapshot.tabs, snapshot.active, &base, window, cx));
+        let panel = cx.new(|cx| {
+            WorkspacesPanel::new(
+                snapshot.tabs,
+                snapshot.active,
+                snapshot.docks,
+                &base,
+                window,
+                cx,
+            )
+        });
         let events = cx.subscribe_in(&panel, window, |this, panel, event, window, cx| {
             if let PanelEvent::Renamed { from, to } = event {
                 // The panel stays open; the name shown beside the tabs follows.
@@ -448,6 +456,7 @@ impl Workspace {
             }
         }
         self.keep_pins_first();
+        self.apply_dock_placement(&saved.docks, window, cx);
         self.saved.shown = (!opened.is_empty()).then(|| ShownWorkspace {
             name: saved.name.clone(),
             tabs: opened,
@@ -646,6 +655,7 @@ pub(crate) enum PanelEvent {
 /// and edits the list itself; only opening one, and Undo after updating or deleting one, go back
 /// to the window.
 pub(crate) struct WorkspacesPanel {
+    docks: super::docks::Layout,
     /// The open tabs when the panel opened (it is modal, so they can't change meanwhile).
     tabs: Vec<SessionTab>,
     active: usize,
@@ -668,6 +678,7 @@ impl WorkspacesPanel {
     fn new(
         tabs: Vec<SessionTab>,
         active: usize,
+        docks: super::docks::Layout,
         base: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -698,6 +709,7 @@ impl WorkspacesPanel {
         Self {
             tabs,
             active,
+            docks,
             name,
             focus: cx.focus_handle(),
             error: None,
@@ -720,7 +732,14 @@ impl WorkspacesPanel {
         let name = self.name.read(cx).committed_text();
         let (tabs, active) = (self.tabs.clone(), self.active);
         let result = WorkspaceStore::global(cx).update(cx, |store, cx| {
-            store.update(|w| w.save(&name, tabs, active), cx)
+            store.update(
+                |w| {
+                    let saved = w.save(&name, tabs, active)?;
+                    w.set_docks(&saved, self.docks.clone());
+                    Ok::<_, crate::saved_workspaces::NameProblem>(saved)
+                },
+                cx,
+            )
         });
         match result {
             Ok(name) => cx.emit(PanelEvent::Saved(name)),
@@ -787,7 +806,14 @@ impl WorkspacesPanel {
         let before = WorkspaceStore::global(cx).update(cx, |store, cx| {
             let before = store.workspaces().get(name).cloned()?;
             store
-                .update(|w| w.save(&before.name, tabs, active), cx)
+                .update(
+                    |w| {
+                        let saved = w.save(&before.name, tabs, active)?;
+                        w.set_docks(&saved, self.docks.clone());
+                        Ok::<_, crate::saved_workspaces::NameProblem>(saved)
+                    },
+                    cx,
+                )
                 .ok()?;
             Some(before)
         });

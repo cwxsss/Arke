@@ -172,9 +172,12 @@ impl Sidebar {
             .map_or(&[][..], |view| &*view.read(cx).places)
     }
 
-    /// The favorites shown as tiles: the user's list, or six common folders by default.
+    /// Pages that render top_favorites already have the sidebar toggle in that row.
     pub(in crate::workspace) fn toggle_in_header(&self, cx: &App) -> bool {
-        (!self.props.page_shown() || self.props.home_open)
+        (!self.props.page_shown()
+            || self.props.home_open
+            || self.props.paper_id.is_some()
+            || (self.props.settings_open && Workspace::tabs_in_title(cx)))
             && SettingsStore::try_global(cx).is_some_and(|s| s.read(cx).settings.favorites_top)
     }
 
@@ -595,6 +598,7 @@ impl Sidebar {
                     .min_w_0()
                     .truncate()
                     .pl(theme::s_4())
+                    .font_weight(theme::FW_STRONG)
                     .child(t!("recycle.title").into_owned()),
             )
             .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {

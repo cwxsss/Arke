@@ -19,6 +19,7 @@ use super::{
 use crate::assets::Icon;
 use crate::explorer::drop_policy::{Choice, Offers, Transfer};
 use crate::explorer::{Explorer, PendingDrop, ViewMode};
+use crate::papers::PaperStore;
 use crate::settings::SettingsStore;
 
 /// An early menu older than this isn't shown: the press was let go somewhere unheard of.
@@ -48,16 +49,17 @@ impl Explorer {
                 checked_item(tag.name.clone(), None, MenuCommand::SetTag(ix), checked)
             })
             .collect::<Vec<_>>();
+        let label = t!("sidebar.tags");
         (!children.is_empty()).then(|| MenuEntry::Submenu {
-            label: t!("sidebar.tags").into(),
-            access: None,
+            access: own_access("tags", &label, None),
+            label: label.into(),
             enabled: true,
             icon: None,
             glyph: None,
             children,
             shell: false,
             lazy: None,
-            key: None,
+            key: Some("tags"),
             pin: None,
         })
     }
@@ -340,6 +342,13 @@ impl Explorer {
         };
         // A folder's "New" lists the file types read last (#735), never waiting for a read.
         let new_list = targets.is_empty().then(|| self.new_list(cx));
+        let paper_folders: Vec<(u64, String)> = PaperStore::global(cx)
+            .read(cx)
+            .library
+            .folders
+            .iter()
+            .map(|folder| (folder.id, folder.name.clone()))
+            .collect();
         let mut entries = self.build_menu(
             &targets,
             pinned,
@@ -347,6 +356,7 @@ impl Explorer {
             &apps,
             net_search,
             new_list.as_ref(),
+            &paper_folders,
         );
         if let Some(kept) = cloud {
             add_cloud_items(&mut entries, kept);
@@ -698,6 +708,7 @@ impl Explorer {
         apps: &[OpenWithApp],
         net_search: Option<bool>,
         new_list: Option<&NewList>,
+        paper_folders: &[(u64, String)],
     ) -> Vec<MenuEntry> {
         use MenuCommand as C;
         if targets.is_empty() {
@@ -962,11 +973,41 @@ impl Explorer {
             // A file can be a favorite too (#348), a row of the sidebar's list that opens it.
             entries.push(item(file_pin_label(pinned), None, C::TogglePin));
         }
+        if !self.search.mode {
+            entries.push(item(
+                lab("batch_rename", t!("menu.batch_rename")),
+                Some("Ctrl+F2"),
+                C::BatchRename,
+            ));
+        }
         entries.push(item(
             lab("shelf", t!("menu.add_to_shelf")),
             Some("Ctrl+Shift+A"),
             C::AddToShelf,
         ));
+        let mut paper_children = vec![item(
+            lab("paper_new", t!("paper.new")),
+            None,
+            C::NewPaperFolder,
+        )];
+        paper_children.extend(
+            paper_folders
+                .iter()
+                .map(|(id, name)| item(name.clone(), None, C::AddToPaperFolder(*id))),
+        );
+        let label = t!("paper.add_to");
+        entries.push(MenuEntry::Submenu {
+            access: own_access("paper_folders", &label, None),
+            label: label.into(),
+            enabled: !paper_folders.is_empty() || !targets.is_empty(),
+            icon: None,
+            glyph: Some(Icon::FolderPlus),
+            children: paper_children,
+            shell: false,
+            lazy: None,
+            key: Some("paper_folders"),
+            pin: None,
+        });
         entries.push(item(
             lab("copy_path", t!("menu.copy_path")),
             None,
@@ -1309,6 +1350,7 @@ fn pref_key(entry: &MenuEntry) -> Option<&'static str> {
             | C::Refresh => Some("view"),
             C::KeepOnDevice | C::FreeUpSpace => Some("cloud"),
             C::AddToShelf => Some("shelf"),
+            C::BatchRename => Some("batch_rename"),
             C::MoveToNewFolder => Some("move_new_folder"),
             _ => None,
         },

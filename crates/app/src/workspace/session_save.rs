@@ -109,6 +109,7 @@ impl Workspace {
                     other: serde_json::Map::new(),
                 });
         crate::settings::Session {
+            docks: self.docks.layout.clone(),
             active: self.active.min(tabs.len().saturating_sub(1)),
             tabs,
             workspace,
@@ -120,6 +121,9 @@ impl Workspace {
     /// building it: the window asks on every frame, and nearly always nothing changed. Mirrors
     /// the snapshot field by field; a `false` only costs building it.
     pub(super) fn session_matches(&self, saved: &crate::settings::Session, cx: &App) -> bool {
+        if self.docks.layout != saved.docks {
+            return false;
+        }
         let shown = self.saved.shown();
         // How many tabs the snapshot keeps (those with a path), and which came from the shown
         // workspace.

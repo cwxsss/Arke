@@ -686,6 +686,7 @@ impl Explorer {
         hide_order(self.peer_target().is_some(), self.selection.len())
             .iter()
             .copied()
+            .filter(|act| !self.search.mode || !matches!(act, Act::BatchRename))
             .chain((self.wide_header() && self.can_new_folder()).then_some(Act::NewFolder))
     }
 
@@ -740,6 +741,17 @@ impl Explorer {
                 compact,
                 cx.listener(|this, _: &ClickEvent, w, cx| {
                     this.rename_file(&RenameFile, w, cx);
+                }),
+            )
+            .into_any_element(),
+            Act::BatchRename => action_button(
+                "sel-batch-rename",
+                Icon::BatchRename,
+                t!("sel.batch_rename"),
+                Tone::Normal,
+                compact,
+                cx.listener(|this, _: &ClickEvent, w, cx| {
+                    this.open_batch_rename(w, cx);
                 }),
             )
             .into_any_element(),
@@ -1148,6 +1160,7 @@ enum Act {
     NewFolder,
     Open,
     Rename,
+    BatchRename,
     Cut,
     Copy,
     MoveToPeer,
@@ -1162,6 +1175,7 @@ impl Act {
             Self::NewFolder => Item::NewFolder,
             Self::Open => Item::Open,
             Self::Rename => Item::Rename,
+            Self::BatchRename => Item::BatchRename,
             Self::Cut => Item::Cut,
             Self::Copy => Item::Copy,
             Self::MoveToPeer | Self::CopyToPeer => Item::Peer,
@@ -1176,6 +1190,7 @@ impl Act {
             Item::NewFolder => Self::NewFolder,
             Item::Open => Self::Open,
             Item::Rename => Self::Rename,
+            Item::BatchRename => Self::BatchRename,
             Item::Cut => Self::Cut,
             Item::Copy => Self::Copy,
             Item::Delete => Self::Delete,
@@ -1190,9 +1205,27 @@ impl Act {
 /// and Rename; Move to goes before Copy to, as Cut goes before Copy.
 const fn hide_order(peer: bool, count: usize) -> &'static [Act] {
     match (peer, count) {
-        (true, _) => &[Act::MoveToPeer, Act::CopyToPeer, Act::Delete],
-        (false, 1) => &[Act::Open, Act::Rename, Act::Cut, Act::Copy, Act::Delete],
-        (false, _) => &[Act::Open, Act::Cut, Act::Copy, Act::Delete],
+        (true, _) => &[
+            Act::BatchRename,
+            Act::MoveToPeer,
+            Act::CopyToPeer,
+            Act::Delete,
+        ],
+        (false, 1) => &[
+            Act::Open,
+            Act::BatchRename,
+            Act::Rename,
+            Act::Cut,
+            Act::Copy,
+            Act::Delete,
+        ],
+        (false, _) => &[
+            Act::Open,
+            Act::Cut,
+            Act::Copy,
+            Act::BatchRename,
+            Act::Delete,
+        ],
     }
 }
 

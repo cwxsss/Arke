@@ -65,7 +65,8 @@ impl Workspace {
     pub(super) fn title_to_header_gap(&self, cx: &App) -> gpui::Pixels {
         let view = self.active_view().read(cx);
         let header = if self.page_shown() {
-            self.home_open() && view.display.bar.favorites_top
+            (self.home_open() || self.settings_open() || self.shown_paper_id().is_some())
+                && view.display.bar.favorites_top
         } else {
             view.wide_header()
         };
@@ -76,6 +77,86 @@ impl Workspace {
         } else {
             gpui::Pixels::ZERO
         }
+    }
+
+    /// Keep the configured navigation order on pages without a filesystem location.
+    pub(super) fn page_navigation(
+        &self,
+        up: impl IntoElement,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        use super::settings_panel::CloseSettings;
+        use crate::explorer::{Explorer, edit_layout_button, ghost_button};
+        use crate::layout::Item;
+        use gpui::{MouseButton, MouseDownEvent};
+
+        let view = self.active_view().read(cx);
+        let (back, forward) = view
+            .global_nav
+            .unwrap_or_else(|| (view.can_go(true), view.can_go(false)));
+        let items = view.display.bar.nav_drawn(false);
+        let mut nav = div().flex().flex_none().items_center().gap(theme::s_2());
+        for item in items {
+            nav = match item {
+                Item::Back if self.settings_open() => nav.child(ghost_button(
+                    "back",
+                    Icon::ArrowLeft,
+                    true,
+                    t!("nav.back"),
+                    cx.listener(|ws, _, w, cx| ws.close_settings(&CloseSettings, w, cx)),
+                )),
+                Item::Back | Item::Forward => {
+                    let previous = item == Item::Back;
+                    let (key, icon, enabled) = if previous {
+                        ("back", Icon::ArrowLeft, back)
+                    } else {
+                        ("forward", Icon::ArrowRight, forward)
+                    };
+                    nav.child(
+                        div()
+                            .on_mouse_down(
+                                MouseButton::Right,
+                                cx.listener(move |ws, e: &MouseDownEvent, _, cx| {
+                                    cx.stop_propagation();
+                                    ws.open_history_menu(
+                                        &ws.active_view().clone(),
+                                        previous,
+                                        e.position,
+                                        cx,
+                                    );
+                                }),
+                            )
+                            .child(ghost_button(
+                                key,
+                                icon,
+                                enabled,
+                                self.nav_tip(previous, cx),
+                                cx.listener(move |ws, _, w, cx| ws.go_in_history(previous, w, cx)),
+                            )),
+                    )
+                }
+                Item::Refresh => nav.child(ghost_button(
+                    "refresh",
+                    Icon::Refresh,
+                    true,
+                    t!("nav.refresh"),
+                    cx.listener(|ws, _, w, cx| {
+                        if let Some(page) =
+                            ws.pages.settings.as_ref().filter(|_| ws.settings_open())
+                        {
+                            page.panel.update(cx, |_, cx| cx.notify());
+                        } else {
+                            ws.run_paper_command(&super::paper_page::PaperCommand::Refresh, w, cx);
+                        }
+                    }),
+                )),
+                Item::EditLayout => nav.child(edit_layout_button()),
+                _ => nav,
+            };
+        }
+        nav.child(up)
+            .child(Explorer::home_destination(cx))
+            .into_any_element()
     }
 
     /// The window buttons at the end of a page's own title row; none with the tabs in the title

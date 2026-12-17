@@ -1462,6 +1462,10 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "holds the SettingsStore entity, which views follow",
     ),
     (
+        "papers.rs GlobalPapers",
+        "holds the PaperStore entity, which views follow",
+    ),
+    (
         "shelf.rs GlobalShelf",
         "holds the ShelfStore entity, which views follow",
     ),

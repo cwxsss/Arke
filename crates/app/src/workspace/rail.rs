@@ -825,6 +825,49 @@ impl Sidebar {
                 Item::Shelf if !super::sidebar::section_hidden(SidebarSection::Shelf, cx) => {
                     places.push(self.rail_shelf(cx));
                 }
+                Item::PaperFolders
+                    if !super::sidebar::section_hidden(SidebarSection::PaperFolders, cx) =>
+                {
+                    let selected = self.props.paper_id.is_some();
+                    places.push(
+                        rail_button(
+                            "rail-paper-folders",
+                            icon(Icon::Folder, selected),
+                            &t!("paper.title"),
+                            selected,
+                        )
+                        .on_click(self.on_window(|this, _: &ClickEvent, window, cx| {
+                            let store = crate::papers::PaperStore::global(cx);
+                            let id = store
+                                .read(cx)
+                                .library
+                                .recent
+                                .or_else(|| store.read(cx).library.roots.first().copied());
+                            if let Some(id) = id {
+                                this.open_paper(id, window, cx);
+                            } else {
+                                let id =
+                                    store.update(cx, |s, cx| s.edit(cx, |lib| lib.create(None)));
+                                this.open_paper(id, window, cx);
+                            }
+                        }))
+                        .into_any_element(),
+                    );
+                }
+                Item::Docks if !super::sidebar::section_hidden(SidebarSection::Docks, cx) => {
+                    places.push(
+                        rail_button(
+                            "rail-docks",
+                            icon(Icon::Window, false),
+                            &t!("dock.title"),
+                            false,
+                        )
+                        .on_click(self.on_window(|ws, _: &ClickEvent, w, cx| {
+                            ws.dock_action(super::docks::Action::Manager, w, cx)
+                        }))
+                        .into_any_element(),
+                    );
+                }
                 Item::ThisPc if !super::sidebar::section_hidden(SidebarSection::ThisPc, cx) => {
                     let drives = self.rail_drives(cx);
                     if !drives.is_empty() {

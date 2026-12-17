@@ -628,6 +628,7 @@ fn the_workspace_name_comes_back_with_the_session(cx: &mut TestAppContext) {
         });
     });
     let session = Session {
+        docks: Default::default(),
         tabs: vec![tab(r"C:\p"), tab(r"C:\q"), tab(r"C:\r")],
         active: 0,
         workspace: Some(SessionWorkspace {
@@ -2502,11 +2503,19 @@ fn tab_shown(cx: &mut VisualTestContext, ix: usize) -> bool {
         .is_some_and(|b| b.top() >= list.top() && b.bottom() <= list.bottom() + gpui::px(1.))
 }
 
+/// The two new collection headings add two pitches above the tabs. Preserve the room
+/// available to the list in tests which require all the places to be visible.
+fn with_collection_headings(height: f32) -> f32 {
+    height + 2. * f32::from(crate::theme::h_row_side() + crate::theme::s_2())
+}
+
 /// Many tabs don't squeeze the places (This PC, drives) above them: the tab list gives way
 /// first and scrolls.
 #[gpui::test]
 fn many_tabs_leave_the_places_alone(cx: &mut TestAppContext) {
-    let (ws, cx) = sidebar_with_tabs(cx, 20, 1000.);
+    // With eight drives the places alone take 851 px. Leave room for the headings,
+    // the controls outside the scroll areas and three full rows of tabs.
+    let (ws, cx) = sidebar_with_tabs(cx, 20, 1200.);
     // Less than a pixel: rounding, not squeezed.
     assert!(ws.update(cx, |ws, cx| ws.sidebar().read(cx).places_overflow()) < gpui::px(1.));
     assert!(tab_shown(cx, 0) && tab_shown(cx, 2), "the first tabs show");
@@ -2538,12 +2547,34 @@ fn a_short_window_stacks_the_tabs_before_the_places_shrink(cx: &mut TestAppConte
 /// Few tabs: nothing scrolls and nothing is cut.
 #[gpui::test]
 fn few_tabs_and_room_to_spare_scroll_nothing(cx: &mut TestAppContext) {
-    let (ws, cx) = sidebar_with_tabs(cx, 3, 1000.);
+    let (ws, cx) = sidebar_with_tabs(cx, 3, 1200.);
     // Less than a pixel: rounding, not squeezed.
     assert!(ws.update(cx, |ws, cx| ws.sidebar().read(cx).places_overflow()) < gpui::px(1.));
     for ix in 0..3 {
         assert!(tab_shown(cx, ix), "tab {ix} shows");
     }
+}
+
+/// At the previous 1000 px fixture height the eight drives overflow even with the two
+/// collections hidden. Empty collections cost only their headings, with no blank rows.
+#[gpui::test]
+fn empty_collections_use_only_two_rows(cx: &mut TestAppContext) {
+    use crate::settings::SidebarSection;
+    let (ws, cx) = sidebar_with_tabs(cx, 20, 1000.);
+    let overflow = |cx: &mut VisualTestContext| {
+        ws.update(cx, |ws, cx| ws.sidebar().read(cx).places_overflow())
+    };
+    let shown = overflow(cx);
+    change(cx, |s| {
+        s.hidden_sections
+            .extend([SidebarSection::PaperFolders, SidebarSection::Docks])
+    });
+    settle(cx);
+    let extra = shown - overflow(cx);
+    assert!(
+        extra > gpui::px(0.) && extra <= gpui::px(with_collection_headings(0.) + 1.),
+        "{extra:?}"
+    );
 }
 
 /// A folder whose name alone is wider than the path bar (a narrow, not maximized window):
@@ -3887,6 +3918,7 @@ fn restored_pinned_tabs_are_locked(cx: &mut TestAppContext) {
         other: serde_json::Map::new(),
     };
     let session = Session {
+        docks: Default::default(),
         workspace: None,
         tabs: vec![tab(r"C:\p", true), tab(r"C:\q", false)],
         active: 0,
@@ -4071,7 +4103,10 @@ fn the_sidebar_home_row_closes_no_home_tab(cx: &mut TestAppContext) {
         cx.simulate_keystrokes("ctrl-t");
         cx.run_until_parked();
     }
-    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(800.)));
+    cx.simulate_resize(gpui::size(
+        gpui::px(1200.),
+        gpui::px(with_collection_headings(800.)),
+    ));
     for _ in 0..3 {
         cx.update(|window, _| window.refresh());
         cx.run_until_parked();
@@ -4170,6 +4205,7 @@ fn session_restore_brings_back_several_home_tabs(cx: &mut TestAppContext) {
         other: serde_json::Map::new(),
     };
     let session = Session {
+        docks: Default::default(),
         workspace: None,
         tabs: vec![tab(r"C:\p", true), tab(r"C:\q", true), tab(r"C:\r", false)],
         active: 0,
@@ -4229,6 +4265,7 @@ fn session_restore_brings_back_settings_and_recycle_bin_tabs(cx: &mut TestAppCon
         other: serde_json::Map::new(),
     };
     let session = Session {
+        docks: Default::default(),
         workspace: None,
         tabs: vec![
             tab(r"C:\p", None),

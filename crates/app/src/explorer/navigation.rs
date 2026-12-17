@@ -193,6 +193,26 @@ impl Explorer {
         self.go_to(path, kind, Vec::new(), cx);
     }
 
+    /// The retained path only affects the breadcrumb display, never the loaded path or history.
+    fn update_breadcrumb_trail(&mut self, target: &Path) {
+        let Some(from) = self.display_path() else {
+            self.path_bar.breadcrumb_trail = None;
+            return;
+        };
+        // Moving either way along the displayed path keeps its deepest link.
+        if same_folder(from, target)
+            || self
+                .path_bar
+                .breadcrumb_trail
+                .as_deref()
+                .is_some_and(|end| arke_core::path::is_within(end, target))
+        {
+            return;
+        }
+        self.path_bar.breadcrumb_trail =
+            arke_core::path::is_within(from, target).then(|| from.to_owned());
+    }
+
     fn go_to(
         &mut self,
         path: PathBuf,
@@ -200,6 +220,9 @@ impl Explorer {
         select: Vec<Arc<str>>,
         cx: &mut Context<Self>,
     ) {
+        if kind != NavKind::Refresh {
+            self.update_breadcrumb_trail(&path);
+        }
         // A network location was opened, so the NAS is awake and global search can refresh its
         // index.
         crate::global_search::GlobalSearch::wake(&path, cx);
@@ -950,6 +973,7 @@ pub(crate) fn rebased_path(path: &Path, from: &Path, to: &Path) -> Option<PathBu
 
 /// Rebase a batch in a single pass so that a new name is never matched again in the same batch.
 pub(crate) fn follow_saved_paths(changes: &[(&Path, &Path)], cx: &mut gpui::App) {
+    crate::papers::PaperStore::global(cx).update(cx, |s, cx| s.follow_changes(changes, cx));
     let Some(store) = crate::settings::SettingsStore::try_global(cx) else {
         return;
     };

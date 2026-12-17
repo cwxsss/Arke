@@ -10,10 +10,33 @@ use rust_i18n::t;
 use super::rows::{card, choice, command_field, set, sub_row, sub_row_with, switch, text_button};
 use super::{Page, SettingsPanel};
 use crate::assets::Icon;
+use crate::explorer::batch_rules::PanelPosition;
 use crate::explorer::drop_policy::DragDefault;
 use crate::settings::{NavScope, NewNameFormat, Settings, SettingsStore};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
+
+pub(super) fn batch_options() -> [(PanelPosition, Cow<'static, str>); 3] {
+    [
+        (PanelPosition::Auto, t!("batch.auto")),
+        (PanelPosition::Right, t!("batch.right")),
+        (PanelPosition::Bottom, t!("batch.bottom")),
+    ]
+}
+pub(super) fn batch_position(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::BatchRename,
+        t!("batch.panel_position"),
+        None,
+        choice(
+            "batch-position",
+            &batch_options(),
+            p.s.batch_rename.position,
+            |st, v| st.batch_rename.position = v,
+            p.ui,
+        ),
+    )
+}
 
 /// A row with a switch for one on/off setting.
 macro_rules! on_off_row {

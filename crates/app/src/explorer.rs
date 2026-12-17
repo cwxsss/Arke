@@ -27,6 +27,8 @@ pub(crate) use menu::{
 };
 mod asked_sizes;
 mod bar_layout;
+mod batch_rename;
+pub(crate) mod batch_rules;
 mod checks;
 mod cloud;
 mod columns;
@@ -57,7 +59,7 @@ mod localized_names;
 mod markdown_view;
 mod marquee;
 mod navigation;
-pub(crate) use navigation::follow_saved_paths;
+pub(crate) use navigation::{follow_saved_paths, rebased_path};
 mod op_view;
 pub(crate) mod ops;
 mod paste_data;
@@ -65,9 +67,11 @@ mod path_bar;
 mod path_edit;
 pub(crate) mod photos;
 mod preview;
+pub(crate) use preview::DockPreview;
 mod refresh_flash;
 #[cfg(test)]
 pub(crate) use refresh_flash::TINT as REFRESH_TINT;
+mod paper_ops;
 pub(crate) mod scope;
 mod search;
 pub(crate) mod search_select;
@@ -128,8 +132,8 @@ pub(crate) use conflicts::Choice;
 pub(crate) use marquee::marquee_box;
 pub(crate) use ops::commit_problem;
 pub(crate) use ops::{
-    CopyFiles, CutFiles, DeleteFiles, NewFolder, PasteFiles, RedoFileOp, RedoStack, RenameFile,
-    UndoFileOp, UndoHistory,
+    BatchRename, CopyFiles, CutFiles, DeleteFiles, NewFolder, PasteFiles, RedoFileOp, RedoStack,
+    RenameFile, UndoFileOp, UndoHistory,
 };
 #[cfg(test)]
 pub(crate) use ops::{changes_share_list, typing_problem};
@@ -243,6 +247,8 @@ actions!(
         FocusOtherPane,
         /// Ctrl+Shift+A: put the selection on the shelf.
         AddToShelf,
+        /// Alt+A: put the selection in the most recently used paper folder.
+        AddToPaperFolder,
         /// Ctrl+= / Ctrl+- / Ctrl+0 in Quick Look: zoom the preview in, out, back to normal.
         LookZoomIn,
         LookZoomOut,
@@ -335,6 +341,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-h", ToggleHidden, root),
         KeyBinding::new("ctrl-shift-c", CopyAsPath, root),
         KeyBinding::new("ctrl-shift-a", AddToShelf, root),
+        KeyBinding::new("alt-a", AddToPaperFolder, list),
     ]);
     // Same as Explorer: Ctrl+Shift+6 details, Ctrl+Shift+1/2/3/4 extra large, large, medium and
     // small icons, Ctrl+Shift+5 list. The photo wall takes Ctrl+Shift+9, which Explorer leaves
@@ -639,6 +646,10 @@ pub(crate) enum ViewMode {
 /// Events handled by the tab strip (`Workspace`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ExplorerEvent {
+    /// Open a paper folder selected from the file list or search status row.
+    OpenPaperFolder {
+        id: u64,
+    },
     OpenInNewTab {
         path: PathBuf,
         activate: bool,
@@ -1064,6 +1075,8 @@ pub(crate) struct Explorer {
     /// Parent window (HWND) for file operation dialogs.
     owner: Option<WindowRef>,
     pub(crate) renaming: Option<ops::Renaming>,
+    /// The transient batch rename editor, opened by Ctrl+F2 or the selection menu.
+    pub(crate) batch_rename: Option<batch_rename::Panel>,
     /// A rename sent and not finished yet, and whether the item was opened meanwhile
     /// (`ops.rs`).
     rename_in_flight: Option<ops::RenameInFlight>,
@@ -1460,6 +1473,7 @@ impl Explorer {
             media,
             owner: Self::owner_from(window),
             renaming: None,
+            batch_rename: None,
             rename_in_flight: None,
             context_menu: menu::Menus::default(),
             archives: menu::Archives::new(),

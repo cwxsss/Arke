@@ -65,6 +65,7 @@ impl Render for Workspace {
         self.sync_panes(cx);
         self.settings_follow_navigation(cx);
         self.recycle_follow_navigation(cx);
+        self.paper_follow_navigation(cx);
         self.home_follow_navigation(cx);
         self.home_sync_favorite_images(window, cx);
         self.sync_history_pages(cx);
@@ -299,6 +300,7 @@ impl Render for Workspace {
             .children(self.render_drag_out_watch(cx))
             .children(Self::render_drag_end_watch(cx))
             .children(self.render_tab_drop_watch(cx))
+            .children(self.render_docks(window, cx))
             .children(editor)
             .children(sidebar_menu)
             .children(whole_menu)
@@ -454,14 +456,16 @@ impl Workspace {
         let top = self.active_view().read(cx).display.bar.favorites_top;
         let wide_title = top && Self::tabs_in_title(cx);
         let mut header = None;
-        let content = match self.render_settings_page(window, cx) {
+        let content = match self.render_settings_page(window, cx, &mut header) {
             Some(page) => page,
             None => match self.render_recycle_page(window, cx) {
                 Some(page) => page,
                 None => match self.render_home_page(window, cx, &mut header) {
                     Some(page) => page,
                     None => {
-                        if let Some(page) = self.render_whats_new_page(window, cx) {
+                        if let Some(page) = self.render_paper_page(window, cx, &mut header) {
+                            page
+                        } else if let Some(page) = self.render_whats_new_page(window, cx) {
                             page
                         } else if let Some(page) = self.render_welcome_page(window, cx) {
                             page
@@ -523,7 +527,11 @@ impl Workspace {
         } else {
             left.into_any_element()
         };
+        let [dock_left, dock_right, dock_bottom] = self.dock_insets();
         let columns = div()
+            .pl(dock_left)
+            .pr(dock_right)
+            .pb(dock_bottom)
             .relative()
             .flex()
             .flex_1()
@@ -681,6 +689,10 @@ impl Workspace {
             .flatten();
         let strip = div()
             .id("tab-strip")
+            .on_drop(cx.listener(|ws,d:&super::docks::DockTab,w,cx|{
+                cx.stop_propagation();
+                ws.dock_action(super::docks::Action::Back(d.0,d.1),w,cx);
+            }))
             .debug_selector(|| "tab-strip".to_owned())
             .relative()
             .child(self.tab_area_recorder(tabmove::AreaPart::Strip))

@@ -49,6 +49,28 @@ pub(super) fn one_tab_per_folder(p: &Page<'_>, _: &mut Context<SettingsPanel>) -
     )
 }
 
+pub(super) fn double_click_close_tab(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Close,
+        t!("settings.double_click_close_tab"),
+        None,
+        switch("double-click-close-tab", p.s.double_click_close_tab, |st| {
+            st.double_click_close_tab = !st.double_click_close_tab;
+        }),
+    )
+}
+
+pub(super) fn right_click_close_tab(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Close,
+        t!("settings.right_click_close_tab"),
+        None,
+        switch("right-click-close-tab", p.s.right_click_close_tab, |st| {
+            st.right_click_close_tab = !st.right_click_close_tab;
+        }),
+    )
+}
+
 /// What Ctrl+T does (#90).
 pub(super) fn new_tab_options() -> [(NewTabAction, Cow<'static, str>); 4] {
     [

@@ -95,7 +95,7 @@ macro_rules! settings {
 
 settings! {
     plain:
-        pinned favorites quick_access_seen recycle_pinned recent one_tab_per_folder preview_pane
+        pinned favorites quick_access_seen recycle_pinned recent one_tab_per_folder double_click_close_tab right_click_close_tab preview_pane
         external_preview external_preview_switch global_search search_on_type search_skip_build_dirs
         search_history remember_folders remember_commands home_recent_files search_network
         search_network_auto search_network_excluded
@@ -113,7 +113,7 @@ settings! {
         preview_width preview_split preview_info_hidden look_width look_height video_volume
         video_muted column_view_widths
         show_type show_size show_extension show_attributes show_link_target show_dimensions
-        column_order decimal_sizes kb_sizes tray_icon menu_hidden menu_order menu_pinned menu_pin_owners
+        column_order decimal_sizes kb_sizes tray_icon menu_hidden menu_order menu_pinned menu_pin_owners batch_rename
         menu_pin_types menu_pin_seen pin_hint_seen expand_more_options more_options_rows mft_list
         shortcuts recent_commands update_auto update_checked update_dismissed update_route new_folder_name
         redirection_guard_by_policy taskbar_pins_id whats_new_auto whats_new_seen

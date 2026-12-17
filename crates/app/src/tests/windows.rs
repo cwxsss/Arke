@@ -165,6 +165,7 @@ fn active_tab(window: gpui::WindowHandle<Workspace>, cx: &mut TestAppContext) ->
 fn saved_window(paths: &[&str], place: Option<WindowPlace>) -> SessionWindow {
     SessionWindow {
         session: Session {
+            docks: Default::default(),
             workspace: None,
             tabs: paths.iter().map(|path| tab(path)).collect(),
             active: 0,
@@ -1042,6 +1043,7 @@ fn window_close(cx: &mut TestAppContext) -> usize {
 fn saved_window_with_pins(paths: &[&str], pinned: &[&str]) -> SessionWindow {
     SessionWindow {
         session: Session {
+            docks: Default::default(),
             workspace: None,
             tabs: paths
                 .iter()

@@ -21,8 +21,8 @@ use gpui::{
 use super::drop_policy::Role;
 use super::fold::RowLayout;
 use super::layout;
+use super::{BatchRename, Explorer, ExplorerEvent, FocusOtherPane, GoBack, GoForward, ViewMode};
 use super::{DropPlace, TakesDrops as _};
-use super::{Explorer, ExplorerEvent, FocusOtherPane, GoBack, GoForward, ViewMode};
 use crate::a11y::A11yExt as _;
 use crate::theme::{self, UiFont as _};
 
@@ -292,6 +292,8 @@ impl Render for Explorer {
             .update(cx, |m, cx| m.drawing(window_id, view, cx));
         self.before_render(window, cx);
         let searching = self.search_box_state(window, cx) == layout::SearchBox::Typing;
+        let batch = self.render_batch_rename(cx);
+        let bottom = batch.as_ref().is_some_and(|(right, _)| !right);
         div()
             .id("explorer")
             .key_context("Explorer")
@@ -338,12 +340,14 @@ impl Render for Explorer {
                             .flex()
                             .flex_1()
                             .min_h_0()
+                            .when(bottom, |d| d.flex_col())
                             .child(
                                 div()
                                     .flex()
                                     .flex_col()
                                     .flex_1()
                                     .min_w_0()
+                                    .min_h_0()
                                     // Grid view has no columns, so no header. Also none while "this
                                     // PC" has no results (off, no text, still building).
                                     .when(
@@ -365,7 +369,10 @@ impl Render for Explorer {
                                             .child(div().flex_1().min_w_0().children(self.render_status_row(cx)))
                                     ),
                             )
-                            .children(self.render_preview_appearing(window, cx)),
+                            .map(|d| match batch {
+                                Some((_, panel)) => d.child(panel),
+                                None => d.children(self.render_preview_appearing(window, cx)),
+                            }),
                     )
                     .children((self.pane.split && self.pane.active).then(active_outline))
                     .children(searching.then(search_outline))
@@ -394,6 +401,7 @@ impl Explorer {
             .on_action(cx.listener(Self::toggle_search_mode))
             .on_action(cx.listener(Self::copy_as_path))
             .on_action(cx.listener(Self::add_to_shelf))
+            .on_action(cx.listener(Self::add_to_paper_folder))
             .on_action(cx.listener(Self::toggle_hidden))
             .on_action(cx.listener(Self::toggle_extensions))
             .on_action(cx.listener(Self::toggle_preview_details))
@@ -408,6 +416,9 @@ impl Explorer {
             .on_action(cx.listener(Self::undo_file_op))
             .on_action(cx.listener(Self::redo_file_op))
             .on_action(cx.listener(Self::rename_file))
+            .on_action(cx.listener(|this, _: &BatchRename, window, cx| {
+                this.open_batch_rename(window, cx);
+            }))
             .on_action(cx.listener(Self::rename_next))
             .on_action(cx.listener(Self::rename_prev))
             .on_action(cx.listener(Self::new_folder))

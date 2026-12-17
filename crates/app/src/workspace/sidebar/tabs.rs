@@ -503,8 +503,16 @@ impl Sidebar {
                 d.children(place.spring_bar(cx)).drop_target(place)
             })
             // A tab let go over the tabs: its slot takes it (`Self::tab_drag_shell`).
-            .on_click(self.on_window(move |this, _: &ClickEvent, window, cx| {
-                this.activate(ix, window, cx);
+            .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
+                let close = Workspace::horizontal_tabs(cx)
+                    && SettingsStore::global(cx).read(cx).settings.double_click_close_tab
+                    && e.click_count() == 2
+                    && !this.tabs.get(ix).is_some_and(|tab| tab.pinned);
+                if close {
+                    this.close_tab_with_mouse(ix, window, cx);
+                } else {
+                    this.activate(ix, window, cx);
+                }
             }))
             .on_mouse_down(
                 MouseButton::Middle,
@@ -517,9 +525,18 @@ impl Sidebar {
             )
             .on_mouse_down(
                 MouseButton::Right,
-                self.on_window(move |this, e: &MouseDownEvent, _, cx| {
-                    let items = this.tab_menu(ix, cx);
-                    this.open_sidebar_menu(e.position, items, cx);
+                self.on_window(move |this, e: &MouseDownEvent, window, cx| {
+                    let close = Workspace::horizontal_tabs(cx)
+                        && SettingsStore::global(cx).read(cx).settings.right_click_close_tab
+                        && !e.modifiers.shift
+                        && !this.tabs.get(ix).is_some_and(|tab| tab.pinned);
+                    if close {
+                        cx.stop_propagation();
+                        this.close_tab_with_mouse(ix, window, cx);
+                    } else {
+                        let items = this.tab_menu(ix, cx);
+                        this.open_sidebar_menu(e.position, items, cx);
+                    }
                 }),
             );
         // Title on the drag preview; both sides for dual pane.

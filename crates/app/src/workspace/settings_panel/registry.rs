@@ -992,6 +992,22 @@ pub(super) static ROWS: &[Row] = &[
     )
     .holds(on_off!(one_tab_per_folder)),
     Row::new(
+        (P::TabsWindows, G::Tabs, 25),
+        "double-click-close-tab",
+        "settings.double_click_close_tab",
+        tabs_sidebar::double_click_close_tab,
+    )
+    .words(&["double click", "close", "tab"])
+    .holds(on_off!(double_click_close_tab)),
+    Row::new(
+        (P::TabsWindows, G::Tabs, 27),
+        "right-click-close-tab",
+        "settings.right_click_close_tab",
+        tabs_sidebar::right_click_close_tab,
+    )
+    .words(&["right click", "close", "tab", "shift"])
+    .holds(on_off!(right_click_close_tab)),
+    Row::new(
         (P::TabsWindows, G::Tabs, 30),
         "new-tab",
         "settings.new_tab",
@@ -1150,6 +1166,18 @@ pub(super) static ROWS: &[Row] = &[
     )
     .words(&["rename"])
     .holds(on_off!(warn_extension_change)),
+    Row::new(
+        (P::FileOps, G::Delete, 40),
+        "batch-position",
+        "batch.panel_position",
+        files::batch_position,
+    )
+    .words(&["ctrl+f2", "batch rename"])
+    .holds(Holds::Value(Value {
+        differs: |s, d| s.batch_rename.position != d.batch_rename.position,
+        copy: |to, from| to.batch_rename.position = from.batch_rename.position,
+        words: |s| label_of(&files::batch_options(), &s.batch_rename.position),
+    })),
     // Search.
     Row::new(
         (P::Search, G::SearchTop, 10),

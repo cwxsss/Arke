@@ -597,7 +597,7 @@ impl Explorer {
         self.display.search_in_path && !self.wide_header()
     }
 
-    fn home_destination(cx: &gpui::App) -> AnyElement {
+    pub(crate) fn home_destination(cx: &gpui::App) -> AnyElement {
         let tip = cx
             .try_global::<crate::settings::GlobalSettings>()
             .and_then(|g| g.0.read(cx).settings.home_button_folder.as_ref())
@@ -609,6 +609,20 @@ impl Explorer {
             window.dispatch_action(Box::new(crate::workspace::OpenHomeButton), cx);
         })
         .into_any_element()
+    }
+
+    pub(crate) fn header_row() -> gpui::Div {
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(theme::s_4())
+            .h(if crate::layout::marks::on() {
+                theme::h_ctx()
+            } else {
+                theme::compact_header_row()
+            })
+            .px(theme::s_8())
     }
 
     /// Draw the active pane's controls across the whole window. The two rows keep
@@ -638,20 +652,7 @@ impl Explorer {
         let search = self
             .render_filter_box(state, width, false, window, cx)
             .into_any_element();
-        let row = || {
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(theme::s_4())
-                .h(if marks::on() {
-                    theme::h_ctx()
-                } else {
-                    theme::compact_header_row()
-                })
-                .px(theme::s_8())
-        };
-        let first = row()
+        let first = Self::header_row()
             .debug_selector(|| "top-navigation".to_owned())
             .children(nav)
             .child(super::ghost_button(
@@ -678,7 +679,7 @@ impl Explorer {
         if self.toolbar.end() {
             window.request_animation_frame();
         }
-        let commands = Self::bar_space(row(), cx)
+        let commands = Self::bar_space(Self::header_row(), cx)
             .min_h(marks::bar_room() + theme::s_4())
             .debug_selector(|| "top-commands".to_owned())
             .child(favorites)

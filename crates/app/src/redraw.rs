@@ -78,6 +78,9 @@ pub(crate) fn follow<V: 'static>(stores: Stores, cx: &mut Context<V>) -> Vec<Sub
         watch.push(cx.observe_global::<crate::prefs::Revision>(|_, cx| cx.notify()));
     }
     if stores.has(Stores::SHELF) {
+        // Both collections appear on the sidebar and the active workspace.
+        let papers = crate::papers::PaperStore::global(cx);
+        watch.push(cx.observe(&papers, |_, _, cx| cx.notify()));
         let shelf = crate::shelf::ShelfStore::global(cx);
         watch.push(cx.observe(&shelf, |_, _, cx| cx.notify()));
     }

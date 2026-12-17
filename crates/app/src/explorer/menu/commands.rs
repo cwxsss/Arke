@@ -126,6 +126,7 @@ impl Explorer {
                 _ => self.paste_files(&PasteFiles, window, cx),
             },
             C::Rename => self.rename_file(&RenameFile, window, cx),
+            C::BatchRename => self.open_batch_rename(window, cx),
             C::Delete => self.delete_files(&DeleteFiles, window, cx),
             C::DeleteForever => self.delete_permanently(&DeletePermanently, window, cx),
             C::NewFolder => self.new_folder(&NewFolder, window, cx),
@@ -293,6 +294,8 @@ impl Explorer {
                 }
             }
             C::AddToShelf => self.add_paths_to_shelf(targets.clone(), cx),
+            C::AddToPaperFolder(id) => self.add_paths_to_paper_folder(id, targets, cx),
+            C::NewPaperFolder => self.new_paper_folder_with_targets(targets, cx),
             C::OpenFileLocation => {
                 if let Some((path, false)) = targets.first().cloned() {
                     let shell = Arc::clone(&self.services.shell);
