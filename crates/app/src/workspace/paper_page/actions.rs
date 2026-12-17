@@ -89,7 +89,7 @@ impl Workspace {
             Ok::<_, crate::shell::ShellError>(Some(
                 paths
                     .into_iter()
-                    .filter(|p| p.is_absolute() && !arke_core::remote::is_remote(p))
+                    .filter(|p| p.is_absolute() && !arke_core::site::off_disk(p))
                     .map(|p| {
                         let dir = p.is_dir();
                         (p, dir)
@@ -129,7 +129,7 @@ impl Workspace {
         }
         if paths
             .iter()
-            .any(|p| !self.services.shell.has_recycle_bin(p) || arke_core::remote::is_remote(p))
+            .any(|p| arke_core::site::off_disk(p) || !self.services.shell.has_recycle_bin(p))
         {
             if let Some(page) = self.paper_mut() {
                 page.message = Some(t!("paper.no_bin").into_owned());

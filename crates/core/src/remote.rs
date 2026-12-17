@@ -54,6 +54,11 @@ impl Scheme {
         matches!(self, Self::Dav | Self::Davs)
     }
 
+    /// Sends the password and the contents as they are, unencrypted: plain http.
+    pub const fn is_unencrypted(self) -> bool {
+        matches!(self, Self::Dav)
+    }
+
     /// A portable device on this PC (a phone), not a server.
     pub const fn is_mtp(self) -> bool {
         matches!(self, Self::Mtp)
@@ -85,9 +90,26 @@ pub struct RemoteUrl {
     pub path: String,
 }
 
-/// Whether the path is a remote location (cheap prefix check, no full parse).
+/// Whether the path is a remote location (cheap prefix check, no full parse): on a server or a
+/// phone. The answer "no" doesn't mean it is on this PC's disk: for that ask
+/// [`crate::site::off_disk`].
 pub fn is_remote(path: &Path) -> bool {
     path.to_str().is_some_and(|s| split_scheme(s).is_some())
+}
+
+/// `text` as an `http(s)://` address a browser could open, where it says nothing of being a WebDAV
+/// location: `dav(s)://` and an address with a user name are one. A page and a WebDAV folder look
+/// the same otherwise, so the caller knows which servers are the user's (#1627).
+pub fn web_address(text: &str) -> Option<RemoteUrl> {
+    let text = text.trim();
+    let (scheme, _) = text.split_once("://")?;
+    if !["http", "https"]
+        .iter()
+        .any(|web| scheme.eq_ignore_ascii_case(web))
+    {
+        return None;
+    }
+    RemoteUrl::parse_input(text).filter(|url| url.user.is_none())
 }
 
 /// `scheme://rest` -> (scheme, rest). Also accepts `scheme:\\rest`, which is what a URL becomes
@@ -301,20 +323,33 @@ impl fmt::Display for RemoteUrl {
     }
 }
 
-/// Canonical form of a remote path; local paths come back unchanged.
-pub fn canonical(path: PathBuf) -> PathBuf {
-    match RemoteUrl::from_path(&path) {
-        Some(url) => url.to_path(),
-        None => path,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::site::canonical;
 
     fn url(s: &str) -> RemoteUrl {
         RemoteUrl::from_path(Path::new(s)).unwrap()
+    }
+
+    /// #1627: only a plain `http(s)://` address may be a web page's.
+    #[test]
+    fn web_addresses_are_told_from_locations() {
+        for page in ["https://example.com", " HTTP://example.com:8080/a?b=1#c "] {
+            assert!(web_address(page).is_some(), "{page}");
+        }
+        for other in [
+            "davs://example.com/dav",
+            "webdav://example.com",
+            "https://u@example.com/dav",
+            "sftp://example.com",
+            "https:",
+            "https://",
+            r"C:\https\x",
+            "example.com",
+        ] {
+            assert_eq!(web_address(other), None, "{other}");
+        }
     }
 
     #[test]

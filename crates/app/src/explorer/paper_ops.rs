@@ -22,7 +22,7 @@ impl Explorer {
             // Archive members and other virtual rows are not real paths. Absolute paths include
             // disconnected network locations too, so an item can be repaired later with Relocate.
             .filter(|(path, _)| {
-                path.is_absolute() && !arke_core::remote::is_remote(path)
+                path.is_absolute() && !arke_core::site::off_disk(path)
             })
             .collect()
     }
@@ -63,7 +63,7 @@ impl Explorer {
     ) {
         let targets: Vec<_> = targets
             .into_iter()
-            .filter(|(path, _)| path.is_absolute() && !arke_core::remote::is_remote(path))
+            .filter(|(path, _)| path.is_absolute() && !arke_core::site::off_disk(path))
             .collect();
         if targets.is_empty() {
             return;
@@ -94,7 +94,7 @@ impl Explorer {
     ) {
         let targets: Vec<_> = targets
             .into_iter()
-            .filter(|(path, _)| path.is_absolute() && !arke_core::remote::is_remote(path))
+            .filter(|(path, _)| path.is_absolute() && !arke_core::site::off_disk(path))
             .collect();
         if targets.is_empty() {
             return;
@@ -120,7 +120,7 @@ impl Explorer {
             .hits
             .iter()
             .map(|hit| (results.root.join(&*hit.rel), hit.entry.is_dir_like()))
-            .filter(|(path, _)| path.is_absolute() && !arke_core::remote::is_remote(path))
+            .filter(|(path, _)| path.is_absolute() && !arke_core::site::off_disk(path))
             .collect();
         if targets.is_empty() {
             return;

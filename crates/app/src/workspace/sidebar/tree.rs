@@ -2,12 +2,14 @@
 //! subfolders listed on a background thread, and the tree following the current folder
 //! (#241).
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use arke_core::archive_path::{holding_file, in_archive};
 use arke_core::filetype::FileKind;
 use gpui::{
     AnimationExt, AnyElement, App, ClickEvent, Context, MouseButton, MouseDownEvent, Pixels,
@@ -80,6 +82,30 @@ const TREE_MAX_CHILDREN: usize = 500;
 /// Subfolders of a tree node; `None` while listing.
 type TreeChildren = Option<Rc<[PathBuf]>>;
 
+/// What the file list hides, read from the settings: the hidden attribute and dot names unless
+/// "Show hidden items" is on, and protected system items unless they are shown. The tree lists
+/// by the same function ([`arke_core::Entry::concealed_with`]), so it follows the setting (#1570).
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct Hiding {
+    show_hidden: bool,
+    dot_hidden: bool,
+    show_protected: bool,
+}
+
+impl Hiding {
+    fn of(settings: &crate::settings::Settings) -> Self {
+        Self {
+            show_hidden: settings.show_hidden,
+            dot_hidden: settings.hide_dotfiles,
+            show_protected: settings.show_protected,
+        }
+    }
+
+    fn conceals(self, entry: &arke_core::Entry) -> bool {
+        entry.concealed_with(self.show_hidden, self.dot_hidden, self.show_protected)
+    }
+}
+
 /// The sidebar's folder trees: which folders are open under the favorites list and under This
 /// PC and Network, the subfolders listed so far, and the node just toggled. Only this module
 /// reads or changes it; tests read it through its methods.
@@ -97,6 +123,11 @@ pub(crate) struct Tree {
     children: std::collections::HashMap<PathBuf, TreeChildren>,
     /// Folders a background check found to have no subfolders (no chevron in the tree).
     leaf: HashSet<PathBuf>,
+    /// The hiding rules the lists above were made under.
+    hiding: Hiding,
+    /// The pinned folders last checked for subfolders (#1585), and the rules they were checked
+    /// under.
+    pins_checked: Option<(Vec<PathBuf>, Hiding)>,
 }
 
 impl Tree {
@@ -177,6 +208,73 @@ impl Tree {
         }
         self.leaf.extend(leaves);
         self.children.insert(dir, Some(dirs.into()));
+    }
+
+    /// The pinned folders `pins` are to be checked for subfolders under `hiding`; false when they
+    /// were checked already.
+    fn wants_pin_check(&mut self, pins: &[PathBuf], hiding: Hiding) -> bool {
+        let same = self
+            .pins_checked
+            .as_ref()
+            .is_some_and(|(have, rules)| have == pins && *rules == hiding);
+        if !same {
+            self.pins_checked = Some((pins.to_vec(), hiding));
+        }
+        !same
+    }
+
+    /// What the check of the pinned folders found: each with no subfolders (`true`) or with some.
+    fn pin_check_done(&mut self, found: Vec<(PathBuf, bool)>) {
+        for (path, leaf) in found {
+            if leaf {
+                self.leaf.insert(path);
+            } else {
+                self.leaf.remove(&path);
+            }
+        }
+    }
+
+    /// The rules the file list hides items by are `now`: what was listed and checked under the
+    /// old ones is out of date. The folders open are listed again (the old lists show meanwhile),
+    /// returned; the others are forgotten and listed when expanded. `None` when nothing changed.
+    fn rehide(&mut self, now: Hiding) -> Option<Vec<PathBuf>> {
+        if self.hiding == now {
+            return None;
+        }
+        self.hiding = now;
+        self.leaf.clear();
+        let open: Vec<PathBuf> = self.open.union(&self.fav_open).cloned().collect();
+        self.children
+            .retain(|path, _| self.open.contains(path) || self.fav_open.contains(path));
+        Some(open)
+    }
+
+    /// `from` is named `to` now: what is open, listed or known to have no subfolders there, it and
+    /// what is under it, is so under the new name. The old one is [forgotten](Self::forget) next.
+    fn renamed(&mut self, from: &Path, to: &Path) {
+        let now = |path: &Path| {
+            let rest = path.strip_prefix(from).ok()?;
+            Some(if rest.as_os_str().is_empty() {
+                to.to_path_buf()
+            } else {
+                arke_core::site::canonical(to.join(rest))
+            })
+        };
+        for paths in [&mut self.open, &mut self.fav_open, &mut self.leaf] {
+            let moved: Vec<PathBuf> = paths.iter().filter_map(|p| now(p)).collect();
+            paths.extend(moved);
+        }
+        let moved: Vec<(PathBuf, TreeChildren)> = self
+            .children
+            .iter()
+            .filter_map(|(dir, listed)| {
+                let listed = listed
+                    .as_ref()
+                    .map(|dirs| dirs.iter().map(|d| now(d).unwrap_or_default()).collect());
+                Some((now(dir)?, listed))
+            })
+            .collect();
+        self.children.extend(moved);
     }
 
     /// `path` is gone (deleted, or moved or renamed away): it leaves its parent's subfolders, and
@@ -293,8 +391,8 @@ impl Sidebar {
     /// this one doesn't need. `mapped` says mapped drives are listed under This PC (Network is
     /// hidden); `off` that following is off, or This PC is collapsed or hidden. Returns the
     /// folders on the way still to be listed, in order, or `None` when nothing changed: following
-    /// is off, `here` was followed already with as many places, or it is a favorite shown as it
-    /// is (#424).
+    /// is off, or `here` was followed already with as many places. A favorite that is the current
+    /// folder is followed too (#1486); it is the one marked, not its row under This PC.
     pub(super) fn follow(
         &mut self,
         here: PathBuf,
@@ -306,11 +404,6 @@ impl Sidebar {
         let key = (here.clone(), this_pc_count(places, mapped));
         // Turned off (#299), the tree is the user's alone.
         if off || self.followed.as_ref() == Some(&key) {
-            return None;
-        }
-        // A favorite that is the current folder is selected as it is: nothing opens for it
-        // (#424). The folder isn't marked as followed, so unpinning it follows it.
-        if self.fav_here.get() {
             return None;
         }
         self.followed = Some(key);
@@ -338,8 +431,9 @@ impl Sidebar {
                 to_list.push(dir.clone());
             }
         }
-        // The sidebar scrolls to the folder's row under This PC, in a favorite or not (#424):
-        // following never opens a favorite's own row, so this is where the folder is.
+        // The sidebar scrolls to the folder's row under This PC (#424): following never opens a
+        // favorite's own row, so this is where the folder is. A favorite that is the folder has
+        // no row marked there, so nothing scrolls and the favorite stays in view (#1486).
         self.reveal.set(to_list.is_empty());
         Some(to_list)
     }
@@ -462,7 +556,7 @@ impl Sidebar {
                         path,
                     ),
                     TreeIcon::Place(icon) => {
-                        crate::assets::tinted(icon, theme::icon(), theme::text_muted())
+                        crate::assets::place_visual(path, icon, theme::icon(), theme::text_muted())
                     }
                     TreeIcon::Folder => kind_icon(FileKind::Folder, theme::icon()),
                     TreeIcon::Custom(image) => gpui::img(image)
@@ -787,6 +881,8 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) {
         self.here_row.set(None);
+        let marked = current.map(marked_in_tree);
+        let current = marked.as_deref();
         for place in places.iter().filter(|p| in_this_pc(p.kind, mapped)) {
             // Taken off the sidebar on its own (#670).
             if place_hidden(&place.path, cx) {
@@ -951,7 +1047,6 @@ impl Sidebar {
     }
 }
 
-/// Whether `dir` has at least one non-hidden subfolder. Stops at the first one.
 /// The key of a tree row for the keyboard (`sidebar_keys`): a folder at `depth`, under a favorite
 /// in the list (`favorite`) or under This PC.
 pub(super) fn tree_key(favorite: bool, depth: usize, path: &Path) -> SharedString {
@@ -969,10 +1064,25 @@ fn parse_tree_key(key: &str) -> Option<(bool, usize, PathBuf)> {
     Some((favorite, depth.parse().ok()?, PathBuf::from(path)))
 }
 
-fn has_subfolder(fs: &dyn arke_core::Fs, dir: &Path) -> bool {
+/// The folder the tree marks while the pane shows `here`: for a place in an archive the one the
+/// archive is in. The tree has no rows for archives, as File Explorer's has: whether one has a
+/// chevron is only known once its whole index was read, so each folder expanded would read every
+/// archive in it, and a folder of downloads would show more archives than folders.
+fn marked_in_tree(here: &Path) -> Cow<'_, Path> {
+    if !in_archive(here) {
+        return Cow::Borrowed(here);
+    }
+    holding_file(here).parent().map_or_else(
+        || Cow::Borrowed(here),
+        |folder| Cow::Owned(folder.to_path_buf()),
+    )
+}
+
+/// Whether `dir` has at least one subfolder the file list would show. Stops at the first one.
+fn has_subfolder(fs: &dyn arke_core::Fs, dir: &Path, hiding: Hiding) -> bool {
     fs.read_dir(dir).is_ok_and(|iter| {
         iter.filter_map(Result::ok)
-            .any(|e| e.is_dir_like() && !e.is_hidden())
+            .any(|e| e.is_dir_like() && !hiding.conceals(&e))
     })
 }
 
@@ -994,6 +1104,7 @@ fn list_subfolders(
     probe: Option<&dyn arke_core::net::NetProbe>,
     dir: &Path,
     local: bool,
+    hiding: Hiding,
 ) -> (Vec<PathBuf>, Vec<PathBuf>) {
     let entries: Vec<arke_core::Entry> =
         if let Some((probe, server)) = probe.zip(arke_core::net::share_server(dir)) {
@@ -1006,8 +1117,8 @@ fn list_subfolders(
         };
     let mut dirs: Vec<PathBuf> = entries
         .into_iter()
-        .filter(|e| e.is_dir_like() && !e.is_hidden())
-        .map(|e| arke_core::remote::canonical(dir.join(&*e.name)))
+        .filter(|e| e.is_dir_like() && !hiding.conceals(e))
+        .map(|e| arke_core::site::canonical(dir.join(&*e.name)))
         .take(TREE_MAX_CHILDREN)
         .collect();
     // Same case-insensitive natural order as the file list.
@@ -1020,7 +1131,7 @@ fn list_subfolders(
     // Subfolders without nested folders get no chevron.
     let leaves = if local {
         dirs.iter()
-            .filter(|d| !has_subfolder(fs, d))
+            .filter(|d| !has_subfolder(fs, d, hiding))
             .cloned()
             .collect()
     } else {
@@ -1224,6 +1335,19 @@ impl Workspace {
         }
     }
 
+    /// The folder `from` is named `to` now: its row in the tree follows at once, if the tree lists
+    /// it (it lists folders only, so a file's rename changes nothing).
+    pub(crate) fn tree_folder_renamed(&mut self, from: &Path, to: &Path, cx: &mut Context<Self>) {
+        let listed = from.parent().is_some_and(|dir| {
+            let tree = &self.sidebar.read(cx).tree;
+            matches!(tree.children(dir), Some(Some(list)) if list.iter().any(|p| p == from))
+        });
+        if listed {
+            self.sidebar.update(cx, |s, _| s.tree.renamed(from, to));
+            self.tree_folders_changed(&[from.to_path_buf()], &[to.to_path_buf()], cx);
+        }
+    }
+
     /// A pane's watcher reported that the entries `gone` left `dir` and the folders `new` arrived
     /// or changed in it (#914). Only what the tree draws is looked at: nothing happens for a
     /// folder it doesn't list, and a big batch of removals is matched against the listed
@@ -1254,7 +1378,7 @@ impl Workspace {
             .collect();
         let new: Vec<PathBuf> = new
             .iter()
-            .map(|n| arke_core::remote::canonical(dir.join(&**n)))
+            .map(|n| arke_core::site::canonical(dir.join(&**n)))
             .collect();
         self.tree_folders_changed(&gone, &new, cx);
     }
@@ -1262,7 +1386,9 @@ impl Workspace {
     /// A pane lost changes to `dir` (the watcher overflowed): if the tree lists it, it lists it
     /// again in the background.
     pub(crate) fn tree_folder_rescanned(&mut self, dir: &Path, cx: &mut Context<Self>) {
-        if matches!(self.sidebar.read(cx).tree.children(dir), Some(Some(_))) {
+        // One known to have no subfolders may have its first.
+        let known_empty = self.sidebar.update(cx, |s, _| s.tree.leaf.remove(dir));
+        if known_empty || matches!(self.sidebar.read(cx).tree.children(dir), Some(Some(_))) {
             self.list_tree_node(dir.to_path_buf(), cx);
         }
     }
@@ -1271,6 +1397,7 @@ impl Workspace {
     fn list_tree_node(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         let fs = Arc::clone(&self.services.fs);
         let shell = Arc::clone(&self.services.shell);
+        let hiding = Hiding::of(&SettingsStore::global(cx).read(cx).settings);
         let (tx, rx) = flume::bounded::<(Vec<PathBuf>, Vec<PathBuf>)>(1);
         let dir = path.clone();
         let spawned = std::thread::Builder::new()
@@ -1278,30 +1405,57 @@ impl Workspace {
             .spawn(move || {
                 let local = shell.is_local_disk(&dir);
                 let probe = shell.net_probe();
-                let _ = tx.send(list_subfolders(fs.as_ref(), probe.as_deref(), &dir, local));
+                let _ = tx.send(list_subfolders(
+                    fs.as_ref(),
+                    probe.as_deref(),
+                    &dir,
+                    local,
+                    hiding,
+                ));
             });
         if spawned.is_err() {
             return;
         }
         cx.spawn(async move |this, cx| {
             if let Ok((dirs, leaves)) = rx.recv_async().await {
-                let _ = this.update(cx, |this, cx| this.tree_listed(path, dirs, leaves, cx));
+                let _ = this.update(cx, |this, cx| {
+                    this.tree_listed(path, dirs, leaves, hiding, cx);
+                });
             }
         })
         .detach();
         cx.notify();
     }
 
-    /// A folder's subfolders arrived from the background.
+    /// A folder's subfolders arrived from the background, listed under the rules `hiding`. Under
+    /// rules that changed meanwhile they are dropped: the list under the new ones is on its way
+    /// (`Self::tree_rehide`).
     fn tree_listed(
         &mut self,
         dir: PathBuf,
         dirs: Vec<PathBuf>,
         leaves: Vec<PathBuf>,
+        hiding: Hiding,
         cx: &mut Context<Self>,
     ) {
-        self.sidebar
-            .update(cx, |s, _| s.tree.listed(dir, dirs, leaves));
+        if Hiding::of(&SettingsStore::global(cx).read(cx).settings) == hiding {
+            self.sidebar
+                .update(cx, |s, _| s.tree.listed(dir, dirs, leaves));
+        }
+        cx.notify();
+    }
+
+    /// Settings changed: if the rules the file list hides items by did (Show hidden items, dot
+    /// names, protected items), the folders open in the tree are listed again under them, and
+    /// folders that were checked for subfolders are checked again (#1570).
+    pub(in crate::workspace) fn tree_rehide(&mut self, cx: &mut Context<Self>) {
+        let hiding = Hiding::of(&SettingsStore::global(cx).read(cx).settings);
+        let Some(open) = self.sidebar.update(cx, |s, _| s.tree.rehide(hiding)) else {
+            return;
+        };
+        for dir in open {
+            self.list_tree_node(dir, cx);
+        }
         cx.notify();
     }
 
@@ -1314,6 +1468,7 @@ impl Workspace {
             // A page covers the folder: the tree stays as it is.
             return;
         };
+        let here = marked_in_tree(&here).into_owned();
         let places = Arc::clone(&self.active_view().read(cx).places);
         let settings = &SettingsStore::global(cx).read(cx).settings;
         let mapped = settings.is_hidden(SidebarSection::Network);
@@ -1335,6 +1490,7 @@ impl Workspace {
             .update(cx, |s, _| s.follow_cancel = Some(Arc::clone(&cancel)));
         let fs = Arc::clone(&self.services.fs);
         let shell = Arc::clone(&self.services.shell);
+        let hiding = Hiding::of(&SettingsStore::global(cx).read(cx).settings);
         let (tx, rx) = flume::unbounded::<(PathBuf, Vec<PathBuf>, Vec<PathBuf>)>();
         let spawned = std::thread::Builder::new()
             .name("tree-follow".into())
@@ -1346,7 +1502,7 @@ impl Workspace {
                     }
                     let local = shell.is_local_disk(&dir);
                     let (dirs, leaves) =
-                        list_subfolders(fs.as_ref(), probe.as_deref(), &dir, local);
+                        list_subfolders(fs.as_ref(), probe.as_deref(), &dir, local, hiding);
                     if tx.send((dir, dirs, leaves)).is_err() {
                         return;
                     }
@@ -1358,7 +1514,9 @@ impl Workspace {
         cx.spawn(async move |this, cx| {
             while let Ok((dir, dirs, leaves)) = rx.recv_async().await {
                 if this
-                    .update(cx, |this, cx| this.tree_listed(dir, dirs, leaves, cx))
+                    .update(cx, |this, cx| {
+                        this.tree_listed(dir, dirs, leaves, hiding, cx);
+                    })
                     .is_err()
                 {
                     return;
@@ -1371,6 +1529,64 @@ impl Workspace {
             });
         })
         .detach();
+    }
+
+    /// The folders pinned to the list are checked for subfolders in the background, so one with
+    /// none has no expand arrow from the start, not only once it was opened (#1585). Checked again
+    /// when the pinned folders or the hiding rules change.
+    pub(in crate::workspace) fn check_pinned_leaves(&mut self, cx: &mut Context<Self>) {
+        let (pins, hiding) = {
+            let settings = &SettingsStore::global(cx).read(cx).settings;
+            let pins: Vec<PathBuf> = settings
+                .pinned
+                .iter()
+                .filter(|p| !settings.is_favorite_file(p))
+                .cloned()
+                .collect();
+            (pins, Hiding::of(settings))
+        };
+        if pins.is_empty()
+            || !self
+                .sidebar
+                .update(cx, |s, _| s.tree.wants_pin_check(&pins, hiding))
+        {
+            return;
+        }
+        let fs = Arc::clone(&self.services.fs);
+        let shell = Arc::clone(&self.services.shell);
+        let (tx, rx) = flume::bounded::<Vec<(PathBuf, bool)>>(1);
+        let spawned = std::thread::Builder::new()
+            .name("tree-pins".into())
+            .spawn(move || {
+                let found = pins
+                    .into_iter()
+                    .map(|dir| {
+                        // Network folders aren't read ahead: they can be slow, and say so when
+                        // expanded.
+                        let leaf =
+                            shell.is_local_disk(&dir) && !has_subfolder(fs.as_ref(), &dir, hiding);
+                        (dir, leaf)
+                    })
+                    .collect();
+                let _ = tx.send(found);
+            });
+        if spawned.is_err() {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            if let Ok(found) = rx.recv_async().await {
+                let _ = this.update(cx, |this, cx| this.pins_found(found, hiding, cx));
+            }
+        })
+        .detach();
+    }
+
+    /// The check of the pinned folders came back, made under the rules `hiding`.
+    fn pins_found(&mut self, found: Vec<(PathBuf, bool)>, hiding: Hiding, cx: &mut Context<Self>) {
+        if Hiding::of(&SettingsStore::global(cx).read(cx).settings) == hiding {
+            self.sidebar.update(cx, |s, _| s.tree.pin_check_done(found));
+            cx.notify();
+        }
     }
 
     /// Turns the tree's following of the current folder on or off (#416). Turned on, the tree
@@ -1398,8 +1614,7 @@ impl Sidebar {
         places: &[Place],
         cx: &mut Context<Self>,
     ) {
-        // A favorite that is the current folder is selected as it is, nothing is to follow (#424).
-        let Some(here) = current.filter(|_| !self.fav_here.get()) else {
+        let Some(here) = current else {
             return;
         };
         let mapped = SettingsStore::global(cx)
@@ -1414,8 +1629,6 @@ impl Sidebar {
         if followed || self.follow_pending.replace(true) {
             return;
         }
-        #[cfg(test)]
-        self.follows_scheduled.set(self.follows_scheduled.get() + 1);
         let workspace = self.workspace.clone();
         cx.defer(move |cx| {
             let _ = workspace.update(cx, |this, cx| {
@@ -1505,6 +1718,16 @@ fn row_look() -> crate::motion::Look {
 mod tests {
     use super::*;
 
+    /// In an archive the tree stays on the folder the archive is in.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn the_tree_marks_the_folder_an_archive_is_in() {
+        let marked = |here: &str| marked_in_tree(Path::new(here)).into_owned();
+        assert_eq!(marked(r"C:\t\docs"), Path::new(r"C:\t\docs"));
+        assert_eq!(marked("archive://C:/t/pack.zip!"), Path::new(r"C:\t"));
+        assert_eq!(marked("archive://C:/t/pack.zip!/a/b"), Path::new(r"C:\t"));
+    }
+
     fn place(path: &str, kind: PlaceKind) -> Place {
         Place {
             label: path.to_owned(),
@@ -1552,7 +1775,16 @@ mod tests {
             }
         }
         let fs = arke_core::fake::FakeFs::new();
-        let list = |dir: &str| list_subfolders(fs.as_ref(), Some(&Nas), Path::new(dir), false).0;
+        let list = |dir: &str| {
+            list_subfolders(
+                fs.as_ref(),
+                Some(&Nas),
+                Path::new(dir),
+                false,
+                Hiding::default(),
+            )
+            .0
+        };
         assert_eq!(
             list(r"\\nas"),
             [PathBuf::from(r"\\nas\docs"), PathBuf::from(r"\\nas\video")]
@@ -1560,6 +1792,69 @@ mod tests {
         assert!(list(r"C:\gone").is_empty());
         let names = [r"\\nas\docs", r"\\nas\docs\2026", r"C:\a"].map(|p| child_name(Path::new(p)));
         assert_eq!(names, ["docs", "2026", "a"]);
+    }
+
+    /// A folder renamed while it is open stays open with what is under it, and one known to have
+    /// no subfolders gets no arrow.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn a_renamed_folder_stays_as_it_was() {
+        let p = |path: &str| PathBuf::from(path);
+        let mut tree = Tree::default();
+        tree.listed(p(r"C:\w"), vec![p(r"C:\w\a"), p(r"C:\w\b")], Vec::new());
+        let inside = vec![p(r"C:\w\a\in")];
+        tree.listed(p(r"C:\w\a"), inside.clone(), inside);
+        tree.open.insert(p(r"C:\w\a"));
+
+        let (from, to) = (p(r"C:\w\a"), p(r"C:\w\z"));
+        tree.renamed(&from, &to);
+        tree.forget(&from);
+        tree.appeared(Path::new(r"C:\w"), to.clone());
+
+        let listed = |tree: &Tree, dir: &str| {
+            let dirs = tree.children(Path::new(dir)).cloned().flatten();
+            dirs.map(|dirs| dirs.to_vec())
+        };
+        assert_eq!(listed(&tree, r"C:\w"), Some(vec![p(r"C:\w\b"), to.clone()]));
+        assert_eq!(listed(&tree, r"C:\w\z"), Some(vec![p(r"C:\w\z\in")]));
+        assert!(tree.is_open(&to, false), "still open");
+        assert!(tree.is_leaf(Path::new(r"C:\w\z\in")), "still no arrow");
+        assert_eq!(listed(&tree, r"C:\w\a"), None);
+        assert!(!tree.is_open(&from, false));
+    }
+
+    /// #1570: the tree lists the folders the file list shows. A name with a dot in front stays out
+    /// while the rules hide such names, as it does in the list, and the hidden attribute does too.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn the_tree_lists_the_folders_the_file_list_shows() {
+        use arke_core::{Entry, EntryKind};
+        let fs = arke_core::fake::FakeFs::new();
+        let folder =
+            |name: &str, attributes: u32| Entry::new(name, EntryKind::Dir, 0, None, attributes);
+        fs.insert_dir(
+            r"C:\w",
+            vec![folder("a", 0), folder(".git", 0), folder("h", 0x2)],
+        );
+        let list = |hiding: Hiding| {
+            list_subfolders(fs.as_ref(), None, Path::new(r"C:\w"), false, hiding).0
+        };
+        let dots = Hiding {
+            dot_hidden: true,
+            ..Hiding::default()
+        };
+        assert_eq!(list(dots), [PathBuf::from(r"C:\w\a")]);
+        // "Show hidden items" shows both again.
+        let shown = Hiding {
+            show_hidden: true,
+            ..dots
+        };
+        let mut every = list(shown);
+        every.sort();
+        assert_eq!(
+            every,
+            [r"C:\w\.git", r"C:\w\a", r"C:\w\h"].map(PathBuf::from)
+        );
     }
 
     #[test]

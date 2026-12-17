@@ -182,8 +182,7 @@ impl Library {
         let mut seen: HashSet<String> = folder.items.iter().map(|i| key(&i.path)).collect();
         let mut n = 0;
         for (path, is_dir) in paths {
-            if path.is_absolute() && !arke_core::remote::is_remote(&path) && seen.insert(key(&path))
-            {
+            if path.is_absolute() && !arke_core::site::off_disk(&path) && seen.insert(key(&path)) {
                 folder.items.push(PaperItem {
                     path,
                     is_dir,

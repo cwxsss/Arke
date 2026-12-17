@@ -298,8 +298,8 @@ mod tests {
             let paths: Vec<PathBuf> = paths.iter().map(|p| (*p).clone()).collect();
             written_among_in(&proc, &paths)
         };
-        assert_eq!(written(&[&other]), Some(other.clone()));
-        assert_eq!(written(&[&disk.join("sub")]), Some(log.clone()));
+        assert_eq!(written(&[&other]), Some(other));
+        assert_eq!(written(&[&disk.join("sub")]), Some(log));
         assert_eq!(written(&[&disk.join("nothing")]), None);
     }
 

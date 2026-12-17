@@ -1,7 +1,8 @@
 _version: 2
 # UI text: the settings page (settings.*, the shortcuts, menu and backup pages, uninstall, reports).
 # The UI text is split by topic over the files of this folder; rust-i18n reads them all. To add a
-# language, add a line under each key in every file (e.g. ja: ...) and map it in arke_platform::locale::locale_for.
+# language, run `cargo xtask i18n add <code>` (CONTRIBUTING.md): it adds the language to
+# crates/lang and writes the texts to translate.
 # %{name} is substituted; %USERPROFILE% (no braces) is left as is.
 
 settings.title:
@@ -748,18 +749,6 @@ settings.group_rows:
   fr: "Grouper les éléments"
   ko: "항목 그룹화"
   th: "จัดกลุ่มรายการ"
-settings.group_rows_desc:
-  en: "By the sort column, such as Today, Yesterday, Last week"
-  zh-TW: "依排序的欄位分段，例如今天、昨天、上週"
-  zh-CN: "按排序的列分组，例如今天、昨天、上周"
-  de: Nach der Sortierspalte, z. B. Heute, Gestern, Letzte Woche
-  es: Según la columna de ordenación, como Hoy, Ayer, La semana pasada
-  pt-BR: Pela coluna de ordenação, como Hoje, Ontem, Semana passada
-  ja: 並べ替えの列に基づき、今日、昨日、先週などに分けます
-  ru: "По столбцу сортировки, например: Сегодня, Вчера, На прошлой неделе"
-  fr: "Selon la colonne de tri, par exemple Aujourd'hui, Hier, La semaine dernière"
-  ko: "정렬 열을 기준으로 오늘, 어제, 지난주 등으로 나눕니다"
-  th: "ตามคอลัมน์ที่เรียงลำดับ เช่น วันนี้ เมื่อวาน สัปดาห์ที่แล้ว"
 settings.details_tree:
   en: "Expand folders in the list"
   zh-TW: "在清單中展開資料夾"
@@ -868,6 +857,198 @@ menupref.reset:
   fr: "Réinitialiser"
   ko: "초기화"
   th: "รีเซ็ต"
+menuorder.title:
+  en: "Customize menu order"
+  zh-TW: "自訂選單順序"
+  zh-CN: "自定义菜单顺序"
+  de: "Menüreihenfolge anpassen"
+  es: "Personalizar el orden del menú"
+  pt-BR: "Personalizar a ordem do menu"
+  ja: "メニューの順序をカスタマイズ"
+  ru: "Настроить порядок меню"
+  fr: "Personnaliser l'ordre du menu"
+  ko: "메뉴 순서 사용자 지정"
+  th: "กำหนดลำดับเมนูเอง"
+menuorder.edit:
+  en: "Edit…"
+  zh-TW: "編輯…"
+  zh-CN: "编辑…"
+  de: "Bearbeiten…"
+  es: "Editar…"
+  pt-BR: "Editar…"
+  ja: "編集…"
+  ru: "Изменить…"
+  fr: "Modifier…"
+  ko: "편집…"
+  th: "แก้ไข…"
+menuorder.hint:
+  en: "Drag items to reorder them; drag one into “Hidden items” to leave it out of the menu."
+  zh-TW: "拖曳項目可調整順序，拖到「不顯示的項目」就不會出現在選單裡。"
+  zh-CN: "拖动项目可调整顺序，拖到“不显示的项目”就不会出现在菜单里。"
+  de: "Ziehen Sie Einträge, um sie umzusortieren, oder in „Ausgeblendete Einträge“, um sie aus dem Menü zu nehmen."
+  es: "Arrastre los elementos para reordenarlos, o a «Elementos ocultos» para quitarlos del menú."
+  pt-BR: "Arraste os itens para reordená-los, ou para “Itens ocultos” para tirá-los do menu."
+  ja: "項目をドラッグして並べ替えます。「表示しない項目」にドラッグするとメニューに表示されません。"
+  ru: "Перетаскивайте пункты, чтобы изменить порядок, или в «Скрытые пункты», чтобы убрать их из меню."
+  fr: "Faites glisser les éléments pour les réorganiser, ou dans « Éléments masqués » pour les retirer du menu."
+  ko: "항목을 끌어 순서를 바꾸고, '숨긴 항목'으로 끌면 메뉴에 나타나지 않습니다."
+  th: "ลากรายการเพื่อจัดลำดับใหม่ หรือลากไปที่ “รายการที่ซ่อน” เพื่อไม่ให้แสดงในเมนู"
+menuorder.hidden:
+  en: "Hidden items"
+  zh-TW: "不顯示的項目"
+  zh-CN: "不显示的项目"
+  de: "Ausgeblendete Einträge"
+  es: "Elementos ocultos"
+  pt-BR: "Itens ocultos"
+  ja: "表示しない項目"
+  ru: "Скрытые пункты"
+  fr: "Éléments masqués"
+  ko: "숨긴 항목"
+  th: "รายการที่ซ่อน"
+menuorder.always_shown:
+  en: "This one is always shown"
+  zh-TW: "這個項目一定會顯示"
+  zh-CN: "这个项目始终会显示"
+  de: "Dieser Eintrag wird immer angezeigt"
+  es: "Este elemento siempre se muestra"
+  pt-BR: "Este item sempre aparece"
+  ja: "この項目は常に表示されます"
+  ru: "Этот пункт всегда показывается"
+  fr: "Cet élément est toujours affiché"
+  ko: "이 항목은 항상 표시됩니다"
+  th: "รายการนี้แสดงเสมอ"
+menuorder.shown:
+  en: "Shown in the menu again"
+  zh-TW: "已放回選單"
+  zh-CN: "已放回菜单"
+  de: "Wieder im Menü"
+  es: "De nuevo en el menú"
+  pt-BR: "De volta ao menu"
+  ja: "メニューに戻しました"
+  ru: "Снова в меню"
+  fr: "De nouveau dans le menu"
+  ko: "메뉴에 다시 표시됨"
+  th: "แสดงในเมนูอีกครั้ง"
+menuorder.add_line:
+  en: "Add separator"
+  zh-TW: "新增分隔線"
+  zh-CN: "添加分隔线"
+  de: "Trennlinie hinzufügen"
+  es: "Añadir separador"
+  pt-BR: "Adicionar separador"
+  ja: "区切り線を追加"
+  ru: "Добавить разделитель"
+  fr: "Ajouter un séparateur"
+  ko: "구분선 추가"
+  th: "เพิ่มเส้นคั่น"
+menuorder.line:
+  en: "Separator"
+  zh-TW: "分隔線"
+  zh-CN: "分隔线"
+  de: "Trennlinie"
+  es: "Separador"
+  pt-BR: "Separador"
+  ja: "区切り線"
+  ru: "Разделитель"
+  fr: "Séparateur"
+  ko: "구분선"
+  th: "เส้นคั่น"
+menuorder.kind_file:
+  en: "When right-clicking a file"
+  zh-TW: "在檔案上按右鍵時"
+  zh-CN: "在文件上右键时"
+  de: "Rechtsklick auf eine Datei"
+  es: "Al hacer clic derecho en un archivo"
+  pt-BR: "Ao clicar com o botão direito em um arquivo"
+  ja: "ファイルを右クリックしたとき"
+  ru: "При щелчке правой кнопкой по файлу"
+  fr: "Clic droit sur un fichier"
+  ko: "파일을 마우스 오른쪽 단추로 클릭할 때"
+  th: "เมื่อคลิกขวาที่ไฟล์"
+menuorder.kind_folder:
+  en: "When right-clicking a folder"
+  zh-TW: "在資料夾上按右鍵時"
+  zh-CN: "在文件夹上右键时"
+  de: "Rechtsklick auf einen Ordner"
+  es: "Al hacer clic derecho en una carpeta"
+  pt-BR: "Ao clicar com o botão direito em uma pasta"
+  ja: "フォルダーを右クリックしたとき"
+  ru: "При щелчке правой кнопкой по папке"
+  fr: "Clic droit sur un dossier"
+  ko: "폴더를 마우스 오른쪽 단추로 클릭할 때"
+  th: "เมื่อคลิกขวาที่โฟลเดอร์"
+menuorder.kind_background:
+  en: "When right-clicking empty space"
+  zh-TW: "在空白處按右鍵時"
+  zh-CN: "在空白处右键时"
+  de: "Rechtsklick auf eine leere Stelle"
+  es: "Al hacer clic derecho en un espacio vacío"
+  pt-BR: "Ao clicar com o botão direito em um espaço vazio"
+  ja: "空白部分を右クリックしたとき"
+  ru: "При щелчке правой кнопкой по пустому месту"
+  fr: "Clic droit sur un espace vide"
+  ko: "빈 공간을 마우스 오른쪽 단추로 클릭할 때"
+  th: "เมื่อคลิกขวาที่พื้นที่ว่าง"
+menuorder.kind_several:
+  en: "When several items are selected"
+  zh-TW: "選了多個項目時"
+  zh-CN: "选中多个项目时"
+  de: "Wenn mehrere Elemente ausgewählt sind"
+  es: "Con varios elementos seleccionados"
+  pt-BR: "Com vários itens selecionados"
+  ja: "複数の項目を選んだとき"
+  ru: "Когда выбрано несколько элементов"
+  fr: "Quand plusieurs éléments sont sélectionnés"
+  ko: "여러 항목을 선택했을 때"
+  th: "เมื่อเลือกหลายรายการ"
+menuorder.kind_archive:
+  en: "When right-clicking inside an archive"
+  zh-TW: "在壓縮檔裡按右鍵時"
+  zh-CN: "在压缩包里右键时"
+  de: "Rechtsklick in einem Archiv"
+  es: "Al hacer clic derecho dentro de un archivo comprimido"
+  pt-BR: "Ao clicar com o botão direito dentro de um arquivo compactado"
+  ja: "圧縮ファイルの中で右クリックしたとき"
+  ru: "При щелчке правой кнопкой внутри архива"
+  fr: "Clic droit dans une archive"
+  ko: "압축 파일 안에서 마우스 오른쪽 단추로 클릭할 때"
+  th: "เมื่อคลิกขวาภายในไฟล์บีบอัด"
+menuorder.kind_remote:
+  en: "When right-clicking on a server or phone"
+  zh-TW: "在伺服器或手機上按右鍵時"
+  zh-CN: "在服务器或手机上右键时"
+  de: "Rechtsklick auf einem Server oder Telefon"
+  es: "Al hacer clic derecho en un servidor o teléfono"
+  pt-BR: "Ao clicar com o botão direito em um servidor ou celular"
+  ja: "サーバーやスマートフォン上で右クリックしたとき"
+  ru: "При щелчке правой кнопкой на сервере или телефоне"
+  fr: "Clic droit sur un serveur ou un téléphone"
+  ko: "서버나 휴대폰에서 마우스 오른쪽 단추로 클릭할 때"
+  th: "เมื่อคลิกขวาบนเซิร์ฟเวอร์หรือโทรศัพท์"
+menuorder.kind_search:
+  en: "When right-clicking a search result"
+  zh-TW: "在搜尋結果上按右鍵時"
+  zh-CN: "在搜索结果上右键时"
+  de: "Rechtsklick auf ein Suchergebnis"
+  es: "Al hacer clic derecho en un resultado de búsqueda"
+  pt-BR: "Ao clicar com o botão direito em um resultado da pesquisa"
+  ja: "検索結果を右クリックしたとき"
+  ru: "При щелчке правой кнопкой по результату поиска"
+  fr: "Clic droit sur un résultat de recherche"
+  ko: "검색 결과를 마우스 오른쪽 단추로 클릭할 때"
+  th: "เมื่อคลิกขวาที่ผลการค้นหา"
+menuorder.kind_side:
+  en: "When right-clicking in the sidebar or on Home"
+  zh-TW: "在側邊欄或首頁按右鍵時"
+  zh-CN: "在侧边栏或主页右键时"
+  de: "Rechtsklick in der Seitenleiste oder auf der Startseite"
+  es: "Al hacer clic derecho en la barra lateral o en Inicio"
+  pt-BR: "Ao clicar com o botão direito na barra lateral ou no Início"
+  ja: "サイドバーやホームで右クリックしたとき"
+  ru: "При щелчке правой кнопкой на боковой панели или на главной"
+  fr: "Clic droit dans la barre latérale ou sur l'accueil"
+  ko: "사이드바나 홈에서 마우스 오른쪽 단추로 클릭할 때"
+  th: "เมื่อคลิกขวาที่แถบด้านข้างหรือหน้าแรก"
 menupref.folders:
   en: On folders
   zh-TW: 在資料夾上
@@ -988,6 +1169,18 @@ report.what_cut:
   fr: "Voici exactement ce qui est enregistré. C'est plus long que ce qu'accepte GitHub : la copie omet donc les lignes les plus anciennes du journal. Le nom de votre compte, votre dossier de profil et les noms de serveurs sont remplacés ; enregistrez-le dans un fichier pour le modifier avant de l'envoyer."
   ko: "저장하는 내용은 정확히 이 내용입니다. GitHub 이슈에 쓸 수 있는 길이를 넘어서 복사할 때는 가장 오래된 로그 줄이 빠집니다. 계정 이름, 프로필 폴더, 서버 이름은 바뀌어 들어갑니다. 보내기 전에 수정하려면 파일로 저장하세요."
   th: "ระบบจะบันทึกเนื้อหานี้ตามที่เห็นเท่านั้น เนื้อหายาวเกินกว่าที่ GitHub รับได้ การคัดลอกจึงตัดบรรทัดบันทึกที่เก่าที่สุดออก ชื่อบัญชี โฟลเดอร์โปรไฟล์ และชื่อเซิร์ฟเวอร์ของคุณจะถูกแทนที่ บันทึกเป็นไฟล์เพื่อแก้ไขก่อนส่งได้"
+report.paste_hint:
+  en: "The GitHub form gets only the most useful log lines. The complete report is on the clipboard: press Ctrl+V in the form's Log box to replace them. If it is too long, drag the saved file in."
+  zh-TW: "GitHub 表單只會填入最有用的記錄。完整內容在剪貼簿裡：在表單的 Log 欄按 Ctrl+V 取代；太長的話，把存好的檔案拖進去。"
+  zh-CN: "GitHub 表单里只会填入最有用的日志。完整内容在剪贴板里：在表单的 Log 框按 Ctrl+V 替换；太长的话，把保存的文件拖进去。"
+  de: "Das GitHub-Formular erhält nur die nützlichsten Protokollzeilen. Der vollständige Bericht liegt in der Zwischenablage: Drücken Sie Strg+V im Feld „Log“, um sie zu ersetzen. Ist er zu lang, ziehen Sie die gespeicherte Datei hinein."
+  es: "El formulario de GitHub recibe solo las líneas de registro más útiles. El informe completo está en el portapapeles: pulse Ctrl+V en el cuadro Log para sustituirlas. Si es demasiado largo, arrastre el archivo guardado."
+  pt-BR: "O formulário do GitHub recebe apenas as linhas de log mais úteis. O relatório completo está na área de transferência: pressione Ctrl+V na caixa Log para substituí-las. Se for longo demais, arraste o arquivo salvo para lá."
+  ja: "GitHub のフォームには、特に役立つログの行だけが入ります。完全なレポートはクリップボードにあります。フォームの Log 欄で Ctrl+V を押すと置き換えられます。長すぎる場合は、保存したファイルをドラッグしてください。"
+  ru: "В форму GitHub попадают только самые полезные строки журнала. Полный отчет находится в буфере обмена: нажмите Ctrl+V в поле Log, чтобы заменить их. Если он слишком длинный, перетащите в форму сохраненный файл."
+  fr: "Le formulaire GitHub ne reçoit que les lignes de journal les plus utiles. Le rapport complet est dans le presse-papiers : appuyez sur Ctrl+V dans la zone Log pour les remplacer. S'il est trop long, faites glisser le fichier enregistré."
+  ko: "GitHub 양식에는 가장 유용한 로그 줄만 채워집니다. 전체 보고서는 클립보드에 있으니 양식의 Log 칸에서 Ctrl+V를 눌러 바꾸세요. 너무 길면 저장한 파일을 끌어다 놓으세요."
+  th: "แบบฟอร์ม GitHub จะมีเฉพาะบรรทัดบันทึกที่มีประโยชน์ที่สุด รายงานฉบับเต็มอยู่ในคลิปบอร์ด กด Ctrl+V ในช่อง Log เพื่อแทนที่ ถ้ายาวเกินไป ให้ลากไฟล์ที่บันทึกไว้เข้าไป"
 report.github:
   en: Report a problem on GitHub
   zh-TW: 在 GitHub 回報問題
@@ -1661,17 +1854,17 @@ settings.right_click_close_tab:
   ko: 상단 탭을 마우스 오른쪽 버튼으로 닫기
   th: คลิกขวาที่แท็บด้านบนเพื่อปิด
 settings.new_tab:
-  en: "When you press Ctrl+T or +"
-  zh-TW: "按 Ctrl+T 或「+」時"
-  zh-CN: "按 Ctrl+T 或“+”时"
-  de: "Bei Strg+T oder „+“"
-  es: "Al pulsar Ctrl+T o «+»"
-  pt-BR: "Ao pressionar Ctrl+T ou “+”"
-  ja: "Ctrl+T または「+」を押したとき"
-  ru: "При нажатии Ctrl+T или «+»"
-  fr: "Quand vous appuyez sur Ctrl+T ou « + »"
-  ko: "Ctrl+T 또는 +를 누를 때"
-  th: "เมื่อกด Ctrl+T หรือ +"
+  en: "When you open a new tab"
+  zh-TW: "開啟新分頁時"
+  zh-CN: "打开新标签页时"
+  de: "Beim Öffnen eines neuen Tabs"
+  es: "Al abrir una pestaña nueva"
+  pt-BR: "Ao abrir uma nova guia"
+  ja: "新しいタブを開いたとき"
+  ru: "При открытии новой вкладки"
+  fr: "À l'ouverture d'un nouvel onglet"
+  ko: "새 탭을 열 때"
+  th: "เมื่อเปิดแท็บใหม่"
 settings.new_tab_box:
   en: Go to folder
   zh-TW: 前往資料夾
@@ -1937,29 +2130,29 @@ settings.preview:
   ko: "미리 보기 창"
   th: "บานหน้าต่างแสดงตัวอย่าง"
 settings.preview_desc:
-  en: "Shows the selected item on the right; Space for quick look"
-  zh-TW: "在右側預覽選取的項目；空白鍵快速預覽"
-  zh-CN: "在右侧预览选中的项目；按空格键快速预览"
-  de: Zeigt das ausgewählte Element rechts an; Leertaste für Schnellansicht
-  es: Muestra el elemento seleccionado a la derecha; Espacio para vista rápida
-  pt-BR: Mostra o item selecionado à direita; Espaço para visualização rápida
-  ja: 選択した項目を右側に表示します。スペース キーでクイック表示
-  ru: "Показывает выбранный элемент справа; пробел — быстрый просмотр"
-  fr: "Affiche l'élément sélectionné à droite ; Espace pour l'aperçu rapide"
-  ko: "선택한 항목을 오른쪽에 표시합니다. 빠른 미리 보기는 Space 키"
-  th: "แสดงรายการที่เลือกทางขวา กด Space เพื่อดูด่วน"
+  en: "Shows the selected item on the right"
+  zh-TW: "在右側預覽選取的項目"
+  zh-CN: "在右侧预览选中的项目"
+  de: Zeigt das ausgewählte Element rechts an
+  es: Muestra el elemento seleccionado a la derecha
+  pt-BR: Mostra o item selecionado à direita
+  ja: 選択した項目を右側に表示します
+  ru: "Показывает выбранный элемент справа"
+  fr: "Affiche l'élément sélectionné à droite"
+  ko: "선택한 항목을 오른쪽에 표시합니다"
+  th: "แสดงรายการที่เลือกทางขวา"
 settings.external_preview:
-  en: Preview program for Space
-  zh-TW: 空白鍵用的預覽程式
-  zh-CN: 空格键用的预览程序
-  de: Vorschauprogramm für die Leertaste
-  es: Programa de vista previa (Espacio)
-  pt-BR: Programa de visualização (Espaço)
-  ja: スペース キー用のプレビュー プログラム
-  ru: "Программа просмотра для пробела"
-  fr: "Programme d'aperçu pour Espace"
-  ko: "Space 키용 미리 보기 프로그램"
-  th: "โปรแกรมแสดงตัวอย่างสำหรับ Space"
+  en: Preview program for Quick Look
+  zh-TW: 快速預覽用的預覽程式
+  zh-CN: 快速预览用的预览程序
+  de: Vorschauprogramm für die Schnellansicht
+  es: Programa de vista previa para la vista rápida
+  pt-BR: Programa de visualização para a visualização rápida
+  ja: クイック表示用のプレビュー プログラム
+  ru: "Программа просмотра для быстрого просмотра"
+  fr: "Programme d'aperçu pour l'aperçu rapide"
+  ko: "빠른 미리 보기용 미리 보기 프로그램"
+  th: "โปรแกรมแสดงตัวอย่างสำหรับการดูด่วน"
 settings.external_preview_desc:
   en: 'Or a pipe: pipe:\\.\pipe\name message {file} || command to start it'
   zh-TW: '或具名管道：pipe:\\.\pipe\name 訊息 {file} || 啟動用的命令'
@@ -2285,17 +2478,17 @@ settings.folder_views:
   ko: "폴더별로 보기 기억"
   th: "จำมุมมองของแต่ละโฟลเดอร์"
 settings.folder_views_desc:
-  en: "Folders reopen with the view, sort, grouping and columns you last picked there, and folders inside them follow"
-  zh-TW: "資料夾會以上次選擇的檢視、排序、分組與欄位開啟，裡面的資料夾也跟著"
-  zh-CN: "文件夹会以上次选择的视图、排序、分组和列打开，里面的文件夹也跟着"
-  de: Ordner öffnen sich mit der zuletzt dort gewählten Ansicht, Sortierung, Gruppierung und den Spalten, Unterordner folgen ihnen
-  es: Las carpetas se reabren con la vista, el orden, la agrupación y las columnas que eligió por última vez, y las carpetas que contienen las siguen
-  pt-BR: As pastas reabrem com a exibição, a ordenação, o agrupamento e as colunas que você escolheu por último, e as pastas dentro delas seguem
-  ja: フォルダーを開くと、前回選んだ表示、並べ替え、グループ化、列が適用され、中のフォルダーも同じになります
-  ru: "Папки открываются с видом, сортировкой, группировкой и столбцами, выбранными там в последний раз; вложенные папки следуют им"
-  fr: "Les dossiers se rouvrent avec l'affichage, le tri, le regroupement et les colonnes choisis la dernière fois, et leurs sous-dossiers suivent"
-  ko: "폴더를 다시 열면 마지막으로 선택한 보기, 정렬, 그룹화와 열이 적용되고 안의 폴더도 따라갑니다"
-  th: "โฟลเดอร์จะเปิดใหม่ด้วยมุมมอง การเรียงลำดับ การจัดกลุ่ม และคอลัมน์ที่คุณเลือกไว้ล่าสุด และโฟลเดอร์ภายในจะทำตาม"
+  en: "Folders reopen with the view, sort, grouping and columns you last picked there, and folders inside them follow, except for the grouping"
+  zh-TW: "資料夾會以上次選擇的檢視、排序、分組與欄位開啟，裡面的資料夾也跟著（分組除外）"
+  zh-CN: "文件夹会以上次选择的视图、排序、分组和列打开，里面的文件夹也跟着（分组除外）"
+  de: Ordner öffnen sich mit der zuletzt dort gewählten Ansicht, Sortierung, Gruppierung und den Spalten, Unterordner folgen ihnen, außer bei der Gruppierung
+  es: Las carpetas se reabren con la vista, el orden, la agrupación y las columnas que eligió por última vez, y las carpetas que contienen las siguen, salvo en la agrupación
+  pt-BR: As pastas reabrem com a exibição, a ordenação, o agrupamento e as colunas que você escolheu por último, e as pastas dentro delas seguem, exceto no agrupamento
+  ja: フォルダーを開くと、前回選んだ表示、並べ替え、グループ化、列が適用され、中のフォルダーも同じになります（グループ化を除く）
+  ru: "Папки открываются с видом, сортировкой, группировкой и столбцами, выбранными там в последний раз; вложенные папки следуют им, кроме группировки"
+  fr: "Les dossiers se rouvrent avec l'affichage, le tri, le regroupement et les colonnes choisis la dernière fois, et leurs sous-dossiers suivent, sauf pour le regroupement"
+  ko: "폴더를 다시 열면 마지막으로 선택한 보기, 정렬, 그룹화와 열이 적용되고 안의 폴더도 따라갑니다(그룹화 제외)"
+  th: "โฟลเดอร์จะเปิดใหม่ด้วยมุมมอง การเรียงลำดับ การจัดกลุ่ม และคอลัมน์ที่คุณเลือกไว้ล่าสุด และโฟลเดอร์ภายในจะทำตาม ยกเว้นการจัดกลุ่ม"
 settings.folder_views_reset:
   en: "Reset folder views"
   zh-TW: "重設資料夾檢視"
@@ -2345,17 +2538,17 @@ settings.search_default:
   ko: "기본 검색 범위"
   th: "ขอบเขตการค้นหาเริ่มต้น"
 settings.search_default_desc:
-  en: Where an empty search box starts, whether you press Ctrl+F or click into it
-  zh-TW: 空的搜尋框從哪個範圍開始，不論按 Ctrl+F 或用滑鼠點進去
-  zh-CN: 空的搜索框从哪个范围开始，无论按 Ctrl+F 还是用鼠标点进去
-  de: Womit ein leeres Suchfeld beginnt, ob per Strg+F oder per Klick
-  es: Dónde empieza un cuadro de búsqueda vacío, con Ctrl+F o al hacer clic
-  pt-BR: Onde uma caixa de pesquisa vazia começa, com Ctrl+F ou ao clicar nela
-  ja: 空の検索ボックスがどの範囲で始まるか。Ctrl+F でもクリックでも同じです
-  ru: "С чего начинается пустое поле поиска — по Ctrl+F или по щелчку в нём"
-  fr: "Où commence une zone de recherche vide, que vous appuyiez sur Ctrl+F ou cliquiez dedans"
-  ko: "Ctrl+F를 누르거나 클릭할 때 빈 검색 상자가 시작하는 범위"
-  th: "จุดเริ่มต้นของช่องค้นหาที่ว่าง ไม่ว่าคุณจะกด Ctrl+F หรือคลิกเข้าไป"
+  en: Where an empty search box starts, however you get into it
+  zh-TW: 空的搜尋框從哪個範圍開始，不論怎麼進入搜尋框
+  zh-CN: 空的搜索框从哪个范围开始，无论怎么进入搜索框
+  de: Womit ein leeres Suchfeld beginnt, egal wie Sie es öffnen
+  es: Dónde empieza un cuadro de búsqueda vacío, sin importar cómo se llegue a él
+  pt-BR: Onde uma caixa de pesquisa vazia começa, não importa como você chegue a ela
+  ja: 空の検索ボックスがどの範囲で始まるか。開き方によらず同じです
+  ru: "С чего начинается пустое поле поиска, как бы вы в него ни попали"
+  fr: "Où commence une zone de recherche vide, quelle que soit la façon d'y accéder"
+  ko: "어떤 방법으로 들어가든 빈 검색 상자가 시작하는 범위"
+  th: "จุดเริ่มต้นของช่องค้นหาที่ว่าง ไม่ว่าจะเข้าไปด้วยวิธีใด"
 settings.search_on_type:
   en: Search when typing in a folder
   zh-TW: 在資料夾中輸入時搜尋
@@ -2452,18 +2645,6 @@ settings.remember_commands_desc:
   fr: "La palette de commandes les affiche en premier ; rien de nouveau n'est conservé tant que c'est désactivé"
   ko: "명령 팔레트에서 먼저 표시됩니다. 끄면 새로 기록하지 않습니다"
   th: "ชุดคำสั่งจะแสดงคำสั่งเหล่านี้ก่อน จะไม่เก็บรายการใหม่ขณะที่ปิดอยู่"
-settings.home_recent_files:
-  en: "Recent files on Home"
-  zh-TW: "在首頁顯示最近的檔案"
-  zh-CN: "在主页显示最近的文件"
-  de: Zuletzt verwendete Dateien auf der Startseite
-  es: Archivos recientes en Inicio
-  pt-BR: Arquivos recentes na página inicial
-  ja: ホームに最近使ったファイルを表示
-  ru: "Недавние файлы на главной"
-  fr: "Fichiers récents sur l'accueil"
-  ko: "홈에 최근 파일 표시"
-  th: "ไฟล์ล่าสุดในหน้าแรก"
 settings.search_history_clear:
   en: "Clear history"
   zh-TW: "清除記錄"
@@ -3162,138 +3343,6 @@ settings.fast_copy_desc:
   fr: "Copie plusieurs fichiers à la fois sur les SSD locaux ; Windows s'occupe du reste"
   ko: "로컬 SSD에서는 여러 파일을 동시에 복사하고 나머지는 Windows가 처리합니다"
   th: "คัดลอกหลายไฟล์พร้อมกันบน SSD ในเครื่อง ส่วนที่เหลือให้ Windows จัดการ"
-settings.language_zh:
-  en: "繁體中文"
-  zh-TW: "繁體中文"
-  zh-CN: "繁體中文"
-  de: 繁體中文
-  es: 繁體中文
-  pt-BR: 繁體中文
-  ja: 繁體中文
-  ru: "繁體中文"
-  fr: "繁體中文"
-  ko: "繁體中文"
-  th: "繁體中文"
-settings.language_zh_cn:
-  en: "简体中文"
-  zh-TW: "简体中文"
-  zh-CN: "简体中文"
-  de: 简体中文
-  es: 简体中文
-  pt-BR: 简体中文
-  ja: 简体中文
-  ru: "简体中文"
-  fr: "简体中文"
-  ko: "简体中文"
-  th: "简体中文"
-settings.language_en:
-  en: "English"
-  zh-TW: "English"
-  zh-CN: "English"
-  de: English
-  es: English
-  pt-BR: English
-  ja: English
-  ru: "English"
-  fr: "English"
-  ko: "English"
-  th: "English"
-settings.language_ja:
-  en: "日本語"
-  zh-TW: "日本語"
-  zh-CN: "日本語"
-  ja: "日本語"
-  de: "日本語"
-  es: "日本語"
-  pt-BR: "日本語"
-  ru: "日本語"
-  fr: "日本語"
-  ko: "日本語"
-  th: "日本語"
-settings.language_de:
-  en: "Deutsch"
-  zh-TW: "Deutsch"
-  zh-CN: "Deutsch"
-  ja: "Deutsch"
-  de: "Deutsch"
-  es: "Deutsch"
-  pt-BR: "Deutsch"
-  ru: "Deutsch"
-  fr: "Deutsch"
-  ko: "Deutsch"
-  th: "Deutsch"
-settings.language_es:
-  en: "Español"
-  zh-TW: "Español"
-  zh-CN: "Español"
-  ja: "Español"
-  de: "Español"
-  es: "Español"
-  pt-BR: "Español"
-  ru: "Español"
-  fr: "Español"
-  ko: "Español"
-  th: "Español"
-settings.language_pt_br:
-  en: "Português (Brasil)"
-  zh-TW: "Português (Brasil)"
-  zh-CN: "Português (Brasil)"
-  ja: "Português (Brasil)"
-  de: "Português (Brasil)"
-  es: "Português (Brasil)"
-  pt-BR: "Português (Brasil)"
-  ru: "Português (Brasil)"
-  fr: "Português (Brasil)"
-  ko: "Português (Brasil)"
-  th: "Português (Brasil)"
-settings.language_ru:
-  en: "Русский"
-  zh-TW: "Русский"
-  zh-CN: "Русский"
-  ja: "Русский"
-  de: "Русский"
-  es: "Русский"
-  pt-BR: "Русский"
-  ru: "Русский"
-  fr: "Русский"
-  ko: "Русский"
-  th: "Русский"
-settings.language_fr:
-  en: "Français"
-  zh-TW: "Français"
-  zh-CN: "Français"
-  ja: "Français"
-  de: "Français"
-  es: "Français"
-  pt-BR: "Français"
-  ru: "Français"
-  fr: "Français"
-  ko: "Français"
-  th: "Français"
-settings.language_ko:
-  en: "한국어"
-  zh-TW: "한국어"
-  zh-CN: "한국어"
-  ja: "한국어"
-  de: "한국어"
-  es: "한국어"
-  pt-BR: "한국어"
-  ru: "한국어"
-  fr: "한국어"
-  ko: "한국어"
-  th: "한국어"
-settings.language_th:
-  en: "ภาษาไทย"
-  zh-TW: "ภาษาไทย"
-  zh-CN: "ภาษาไทย"
-  ja: "ภาษาไทย"
-  de: "ภาษาไทย"
-  es: "ภาษาไทย"
-  pt-BR: "ภาษาไทย"
-  ru: "ภาษาไทย"
-  fr: "ภาษาไทย"
-  ko: "ภาษาไทย"
-  th: "ภาษาไทย"
 settings.start_session:
   en: "Last tabs"
   zh-TW: "上次的分頁"
@@ -4125,17 +4174,17 @@ settings.copy_path_style:
   ko: "경로 복사 형식"
   th: "คัดลอกพาธเป็น"
 settings.copy_path_style_desc:
-  en: How Copy path, and Ctrl+Shift+C, write a path to the clipboard
-  zh-TW: 「複製路徑」與 Ctrl+Shift+C 寫進剪貼簿的路徑格式
-  zh-CN: “复制路径”与 Ctrl+Shift+C 写入剪贴板的路径格式
-  de: Wie Pfad kopieren und Strg+Umschalt+C einen Pfad in die Zwischenablage schreiben
-  es: Cómo escriben una ruta en el portapapeles Copiar ruta y Ctrl+Mayús+C
-  pt-BR: Como Copiar caminho e Ctrl+Shift+C gravam um caminho na área de transferência
-  ja: 「パスのコピー」と Ctrl+Shift+C がクリップボードに書き込むパスの形式
-  ru: "Как «Копировать путь» и Ctrl+Shift+C записывают путь в буфер обмена"
-  fr: "La forme sous laquelle Copier le chemin et Ctrl+Maj+C écrivent un chemin dans le presse-papiers"
-  ko: "'경로 복사'와 Ctrl+Shift+C가 클립보드에 경로를 쓰는 형식"
-  th: "วิธีที่คัดลอกเป็นพาธ และ Ctrl+Shift+C เขียนพาธลงในคลิปบอร์ด"
+  en: How Copy path writes a path to the clipboard
+  zh-TW: 「複製路徑」寫進剪貼簿的路徑格式
+  zh-CN: “复制路径”写入剪贴板的路径格式
+  de: Wie Pfad kopieren einen Pfad in die Zwischenablage schreibt
+  es: Cómo escribe Copiar ruta una ruta en el portapapeles
+  pt-BR: Como Copiar caminho grava um caminho na área de transferência
+  ja: 「パスのコピー」がクリップボードに書き込むパスの形式
+  ru: "Как «Копировать путь» записывает путь в буфер обмена"
+  fr: "La forme sous laquelle Copier le chemin écrit un chemin dans le presse-papiers"
+  ko: "'경로 복사'가 클립보드에 경로를 쓰는 형식"
+  th: "วิธีที่คัดลอกเป็นพาธเขียนพาธลงในคลิปบอร์ด"
 settings.copy_path_quoted:
   en: In quotes (C:\a\b)
   zh-TW: 加引號（C:\a\b）
@@ -4379,17 +4428,17 @@ uninstall.step_startup:
   ko: "로그인할 때 Arke를 시작하는 바로 가기"
   th: "ทางลัดที่เริ่ม Arke เมื่อคุณลงชื่อเข้าใช้"
 uninstall.step_passwords:
-  en: "Saved SFTP and WebDAV passwords"
-  zh-TW: "記住的 SFTP 與 WebDAV 密碼"
-  zh-CN: "记住的 SFTP 和 WebDAV 密码"
-  de: Gespeicherte SFTP- und WebDAV-Kennwörter
-  es: Contraseñas SFTP y WebDAV guardadas
-  pt-BR: Senhas SFTP e WebDAV salvas
-  ja: 保存された SFTP と WebDAV のパスワード
-  ru: "Сохраненные пароли SFTP и WebDAV"
-  fr: "Mots de passe SFTP et WebDAV enregistrés"
-  ko: "저장된 SFTP 및 WebDAV 암호"
-  th: "รหัสผ่าน SFTP และ WebDAV ที่บันทึกไว้"
+  en: "Saved SFTP, WebDAV and FTP passwords"
+  zh-TW: "記住的 SFTP、WebDAV 與 FTP 密碼"
+  zh-CN: "记住的 SFTP、WebDAV 和 FTP 密码"
+  de: Gespeicherte SFTP-, WebDAV- und FTP-Kennwörter
+  es: Contraseñas SFTP, WebDAV y FTP guardadas
+  pt-BR: Senhas SFTP, WebDAV e FTP salvas
+  ja: 保存された SFTP、WebDAV、FTP のパスワード
+  ru: "Сохраненные пароли SFTP, WebDAV и FTP"
+  fr: "Mots de passe SFTP, WebDAV et FTP enregistrés"
+  ko: "저장된 SFTP, WebDAV 및 FTP 암호"
+  th: "รหัสผ่าน SFTP, WebDAV และ FTP ที่บันทึกไว้"
 uninstall.step_jump_list:
   en: "The taskbar jump list"
   zh-TW: "工作列的捷徑清單"

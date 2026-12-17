@@ -1,8 +1,8 @@
 _version: 2
 # UI text: the window around the panes (the sidebar, Home, workspaces, the command palette and
 # its commands, the layout editor, screen reader names). The UI text is split by topic over the
-# files of this folder; rust-i18n reads them all. To add a language, add a line under each key in
-# every file (e.g. ja: ...) and map it in arke_platform::locale::locale_for.
+# files of this folder; rust-i18n reads them all. To add a language, run `cargo xtask i18n add
+# <code>` (CONTRIBUTING.md): it adds the language to crates/lang and writes the texts to translate.
 # %{name} is substituted; %USERPROFILE% (no braces) is left as is.
 
 # ─── Sidebar
@@ -248,17 +248,17 @@ palette.hint_split:
   ko: "나란히 열기"
   th: "เปิดเคียงข้างกัน"
 palette.find_files_hint:
-  en: "Find files: search box at the top right (Ctrl+F)"
-  zh-TW: 找檔案：右上角的搜尋框（Ctrl+F）
-  zh-CN: 查找文件：右上角的搜索框（Ctrl+F）
-  de: "Dateien suchen: Suchfeld oben rechts (Strg+F)"
-  es: "Buscar archivos: cuadro de búsqueda arriba a la derecha (Ctrl+F)"
-  pt-BR: "Procurar arquivos: caixa de pesquisa no canto superior direito (Ctrl+F)"
-  ja: "ファイルを探す: 右上の検索ボックス (Ctrl+F)"
-  ru: "Поиск файлов: поле поиска вверху справа (Ctrl+F)"
-  fr: "Rechercher des fichiers : zone de recherche en haut à droite (Ctrl+F)"
-  ko: "파일 찾기: 오른쪽 위의 검색 상자 (Ctrl+F)"
-  th: "ค้นหาไฟล์: ช่องค้นหาที่มุมขวาบน (Ctrl+F)"
+  en: "Find files: search box at the top right"
+  zh-TW: 找檔案：右上角的搜尋框
+  zh-CN: 查找文件：右上角的搜索框
+  de: "Dateien suchen: Suchfeld oben rechts"
+  es: "Buscar archivos: cuadro de búsqueda arriba a la derecha"
+  pt-BR: "Procurar arquivos: caixa de pesquisa no canto superior direito"
+  ja: "ファイルを探す: 右上の検索ボックス"
+  ru: "Поиск файлов: поле поиска вверху справа"
+  fr: "Rechercher des fichiers : zone de recherche en haut à droite"
+  ko: "파일 찾기: 오른쪽 위의 검색 상자"
+  th: "ค้นหาไฟล์: ช่องค้นหาที่มุมขวาบน"
 palette.hint_close:
   en: Close
   zh-TW: 關閉
@@ -790,6 +790,18 @@ home.no_recent:
   fr: "Aucun fichier récent pour l'instant"
   ko: "최근 파일이 아직 없습니다"
   th: "ยังไม่มีไฟล์ล่าสุด"
+home.nothing_shown:
+  en: Nothing is shown on Home
+  zh-TW: 首頁沒有顯示任何內容
+  zh-CN: 主页没有显示任何内容
+  de: Auf der Startseite wird nichts angezeigt
+  es: Inicio no muestra nada
+  pt-BR: A página inicial não mostra nada
+  ja: ホームには何も表示されていません
+  ru: "На главной ничего не показано"
+  fr: "L'accueil n'affiche rien"
+  ko: "홈에 표시된 항목이 없습니다"
+  th: "ไม่มีรายการแสดงในหน้าแรก"
 home.reveal:
   en: Show in folder
   zh-TW: 在資料夾中顯示
@@ -2431,6 +2443,18 @@ layout.tip:
   fr: "Faites glisser les boutons pour les déplacer ; Échap annule."
   ko: "단추를 끌어 이동합니다. Esc 키를 누르면 취소됩니다."
   th: "ลากปุ่มเพื่อย้ายตำแหน่ง กด Esc เพื่อยกเลิก"
+layout.keys:
+  en: "Shift+Alt with an arrow key moves the item, Delete hides it, Enter shows it again; Esc cancels."
+  zh-TW: "Shift+Alt 加方向鍵移動項目，Delete 隱藏，Enter 重新顯示；按 Esc 取消。"
+  zh-CN: "Shift+Alt 加方向键移动项目，Delete 隐藏，Enter 重新显示；按 Esc 取消。"
+  de: "Umschalt+Alt mit einer Pfeiltaste verschiebt das Element, Entf blendet es aus, Eingabe wieder ein; Esc bricht ab."
+  es: "Mayús+Alt con una tecla de flecha mueve el elemento, Supr lo oculta, Entrar lo vuelve a mostrar; Esc cancela."
+  pt-BR: "Shift+Alt com uma seta move o item, Delete o oculta, Enter o mostra de novo; Esc cancela."
+  ja: "Shift+Alt と方向キーで項目を移動、Delete で非表示、Enter で再表示します。Esc でキャンセルします。"
+  ru: "Shift+Alt со стрелкой перемещает элемент, Delete скрывает его, Enter показывает снова; Esc — отмена."
+  fr: "Shift+Alt avec une flèche déplace l'élément, Suppr le masque, Entrée l'affiche de nouveau ; Échap annule."
+  ko: "Shift+Alt와 화살표 키로 항목을 이동하고, Delete로 숨기고, Enter로 다시 표시합니다. Esc 키를 누르면 취소됩니다."
+  th: "กด Shift+Alt พร้อมปุ่มลูกศรเพื่อย้ายรายการ กด Delete เพื่อซ่อน กด Enter เพื่อแสดงอีกครั้ง กด Esc เพื่อยกเลิก"
 layout.unshown:
   en: "Not shown here now"
   zh-TW: "目前沒有顯示的"

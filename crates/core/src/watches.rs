@@ -316,8 +316,12 @@ pub fn forget_volume(root: &Path) {
 }
 
 /// Which volume a path is on: `E:` for drive letters (any case, `\\?\` too), `\\server\share`
-/// (lowercase) for network shares. `None` for relative paths.
+/// (lowercase) for network shares; the archive file's for a place in an archive. `None` for
+/// relative paths, servers and phones.
 pub fn volume_key(path: &Path) -> Option<String> {
+    if crate::archive_path::in_archive(path) {
+        return volume_key(crate::archive_path::ArchivePath::from_path(path)?.file());
+    }
     let Some(Component::Prefix(prefix)) = path.components().next() else {
         return None;
     };
@@ -390,6 +394,16 @@ mod tests {
             Some(r"\\nas\share")
         );
         assert_eq!(volume_key(Path::new(r"relative\path")), None);
+        // An archive keeps the drive it is on in use.
+        assert_eq!(
+            volume_key(Path::new("archive://e:/docs/pack.zip!/a")).as_deref(),
+            Some("E:")
+        );
+        assert_eq!(
+            volume_key(Path::new("archive:////NAS/Share/pack.zip!")).as_deref(),
+            Some(r"\\nas\share")
+        );
+        assert_eq!(volume_key(Path::new("archive://pack.zip!")), None);
     }
 
     #[test]

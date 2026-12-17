@@ -1,8 +1,8 @@
 _version: 2
 # UI text: the menus (right-click menus, access keys, drag-and-drop, Open with, the tray, the
 # window menu). The UI text is split by topic over the files of this folder; rust-i18n reads them
-# all. To add a language, add a line under each key in every file (e.g. ja: ...) and map it in
-# arke_platform::locale::locale_for.
+# all. To add a language, run `cargo xtask i18n add <code>` (CONTRIBUTING.md): it adds the
+# language to crates/lang and writes the texts to translate.
 # %{name} is substituted; %USERPROFILE% (no braces) is left as is.
 
 # ─── Window menu (right-click the title bar)
@@ -80,77 +80,77 @@ ctx.new_folder:
   ko: "새 폴더"
   th: "โฟลเดอร์ใหม่"
 ctx.new_folder_tip:
-  en: New folder (Ctrl+Shift+N)
-  zh-TW: 新增資料夾（Ctrl+Shift+N）
-  zh-CN: 新建文件夹（Ctrl+Shift+N）
-  de: Neuer Ordner (Strg+Umschalt+N)
-  es: Nueva carpeta (Ctrl+Shift+N)
-  pt-BR: Nova pasta (Ctrl+Shift+N)
-  ja: 新しいフォルダー (Ctrl+Shift+N)
-  ru: "Новая папка (Ctrl+Shift+N)"
-  fr: "Nouveau dossier (Ctrl+Shift+N)"
-  ko: "새 폴더 (Ctrl+Shift+N)"
-  th: "โฟลเดอร์ใหม่ (Ctrl+Shift+N)"
+  en: New folder
+  zh-TW: 新增資料夾
+  zh-CN: 新建文件夹
+  de: Neuer Ordner
+  es: Nueva carpeta
+  pt-BR: Nova pasta
+  ja: 新しいフォルダー
+  ru: "Новая папка"
+  fr: "Nouveau dossier"
+  ko: "새 폴더"
+  th: "โฟลเดอร์ใหม่"
 ctx.view_details:
-  en: Details (Ctrl+Shift+6)
-  zh-TW: 詳細資料（Ctrl+Shift+6）
-  zh-CN: 详细信息（Ctrl+Shift+6）
-  de: Details (Strg+Umschalt+6)
-  es: Detalles (Ctrl+Shift+6)
-  pt-BR: Detalhes (Ctrl+Shift+6)
-  ja: 詳細 (Ctrl+Shift+6)
-  ru: "Таблица (Ctrl+Shift+6)"
-  fr: "Détails (Ctrl+Shift+6)"
-  ko: "자세히 (Ctrl+Shift+6)"
-  th: "รายละเอียด (Ctrl+Shift+6)"
+  en: Details
+  zh-TW: 詳細資料
+  zh-CN: 详细信息
+  de: Details
+  es: Detalles
+  pt-BR: Detalhes
+  ja: 詳細
+  ru: "Таблица"
+  fr: "Détails"
+  ko: "자세히"
+  th: "รายละเอียด"
 ctx.view_icons:
-  en: Large icons (Ctrl+Shift+2)
-  zh-TW: 大圖示（Ctrl+Shift+2）
-  zh-CN: 大图标（Ctrl+Shift+2）
-  de: Große Symbole (Strg+Umschalt+2)
-  es: Iconos grandes (Ctrl+Shift+2)
-  pt-BR: Ícones grandes (Ctrl+Shift+2)
-  ja: 大アイコン (Ctrl+Shift+2)
-  ru: "Крупные значки (Ctrl+Shift+2)"
-  fr: "Grandes icônes (Ctrl+Shift+2)"
-  ko: "큰 아이콘 (Ctrl+Shift+2)"
-  th: "ไอคอนขนาดใหญ่ (Ctrl+Shift+2)"
+  en: Large icons
+  zh-TW: 大圖示
+  zh-CN: 大图标
+  de: Große Symbole
+  es: Iconos grandes
+  pt-BR: Ícones grandes
+  ja: 大アイコン
+  ru: "Крупные значки"
+  fr: "Grandes icônes"
+  ko: "큰 아이콘"
+  th: "ไอคอนขนาดใหญ่"
 ctx.view_icons_xl:
-  en: Extra large icons (Ctrl+Shift+1)
-  zh-TW: 超大圖示（Ctrl+Shift+1）
-  zh-CN: 超大图标（Ctrl+Shift+1）
-  de: Extragroße Symbole (Strg+Umschalt+1)
-  es: Iconos extragrandes (Ctrl+Shift+1)
-  pt-BR: Ícones extragrandes (Ctrl+Shift+1)
-  ja: 特大アイコン (Ctrl+Shift+1)
-  ru: "Огромные значки (Ctrl+Shift+1)"
-  fr: "Très grandes icônes (Ctrl+Shift+1)"
-  ko: "아주 큰 아이콘 (Ctrl+Shift+1)"
-  th: "ไอคอนขนาดใหญ่พิเศษ (Ctrl+Shift+1)"
+  en: Extra large icons
+  zh-TW: 超大圖示
+  zh-CN: 超大图标
+  de: Extragroße Symbole
+  es: Iconos extragrandes
+  pt-BR: Ícones extragrandes
+  ja: 特大アイコン
+  ru: "Огромные значки"
+  fr: "Très grandes icônes"
+  ko: "아주 큰 아이콘"
+  th: "ไอคอนขนาดใหญ่พิเศษ"
 ctx.view_icons_medium:
-  en: Medium icons (Ctrl+Shift+3)
-  zh-TW: 中圖示（Ctrl+Shift+3）
-  zh-CN: 中图标（Ctrl+Shift+3）
-  de: Mittelgroße Symbole (Strg+Umschalt+3)
-  es: Iconos medianos (Ctrl+Shift+3)
-  pt-BR: Ícones médios (Ctrl+Shift+3)
-  ja: 中アイコン (Ctrl+Shift+3)
-  ru: "Обычные значки (Ctrl+Shift+3)"
-  fr: "Icônes moyennes (Ctrl+Shift+3)"
-  ko: "보통 아이콘 (Ctrl+Shift+3)"
-  th: "ไอคอนขนาดกลาง (Ctrl+Shift+3)"
+  en: Medium icons
+  zh-TW: 中圖示
+  zh-CN: 中图标
+  de: Mittelgroße Symbole
+  es: Iconos medianos
+  pt-BR: Ícones médios
+  ja: 中アイコン
+  ru: "Обычные значки"
+  fr: "Icônes moyennes"
+  ko: "보통 아이콘"
+  th: "ไอคอนขนาดกลาง"
 ctx.view_icons_small:
-  en: Small icons (Ctrl+Shift+4)
-  zh-TW: 小圖示（Ctrl+Shift+4）
-  zh-CN: 小图标（Ctrl+Shift+4）
-  de: Kleine Symbole (Strg+Umschalt+4)
-  es: Iconos pequeños (Ctrl+Shift+4)
-  pt-BR: Ícones pequenos (Ctrl+Shift+4)
-  ja: 小アイコン (Ctrl+Shift+4)
-  ru: "Мелкие значки (Ctrl+Shift+4)"
-  fr: "Petites icônes (Ctrl+Shift+4)"
-  ko: "작은 아이콘 (Ctrl+Shift+4)"
-  th: "ไอคอนขนาดเล็ก (Ctrl+Shift+4)"
+  en: Small icons
+  zh-TW: 小圖示
+  zh-CN: 小图标
+  de: Kleine Symbole
+  es: Iconos pequeños
+  pt-BR: Ícones pequenos
+  ja: 小アイコン
+  ru: "Мелкие значки"
+  fr: "Petites icônes"
+  ko: "작은 아이콘"
+  th: "ไอคอนขนาดเล็ก"
 ctx.view_icons_custom:
   en: "Icons, %{px} px"
   zh-TW: "圖示，%{px} px"
@@ -681,6 +681,18 @@ menu.open:
   fr: "Ouvrir"
   ko: "열기"
   th: "เปิด"
+menu.open_as_folder:
+  en: Open as a folder
+  zh-TW: 當成資料夾開啟
+  zh-CN: 作为文件夹打开
+  de: Als Ordner öffnen
+  es: Abrir como carpeta
+  pt-BR: Abrir como pasta
+  ja: フォルダーとして開く
+  ru: "Открыть как папку"
+  fr: "Ouvrir comme un dossier"
+  ko: "폴더로 열기"
+  th: "เปิดเป็นโฟลเดอร์"
 menu.open_in_new_tab:
   en: Open in new tab
   zh-TW: 在新分頁開啟
@@ -1560,6 +1572,18 @@ dnd.will_ask:
   fr: "Relâchez pour choisir une action"
   ko: "놓으면 작업을 선택할 수 있습니다"
   th: "ปล่อยเพื่อเลือกการดำเนินการ"
+dnd.archive_fixed:
+  en: This archive can't be changed
+  zh-TW: 無法更動這個壓縮檔
+  zh-CN: 无法更改此压缩文件
+  de: Dieses Archiv kann nicht geändert werden
+  es: Este archivo no se puede modificar
+  pt-BR: Este arquivo não pode ser alterado
+  ja: このアーカイブは変更できません
+  ru: "Этот архив нельзя изменить"
+  fr: "Cette archive ne peut pas être modifiée"
+  ko: "이 압축 파일은 변경할 수 없습니다"
+  th: "เปลี่ยนไฟล์บีบอัดนี้ไม่ได้"
 dnd.no_target:
   en: Drag onto a folder
   zh-TW: 拖到資料夾上
@@ -1572,6 +1596,18 @@ dnd.no_target:
   fr: "Faites glisser sur un dossier"
   ko: "폴더 위로 끌어 놓으세요"
   th: "ลากไปวางบนโฟลเดอร์"
+dnd.reading_shortcut:
+  en: "Reading the shortcut…"
+  zh-TW: "正在讀取捷徑…"
+  zh-CN: "正在读取快捷方式…"
+  de: "Verknüpfung wird gelesen…"
+  es: "Leyendo el acceso directo…"
+  pt-BR: "Lendo o atalho…"
+  ja: "ショートカットを読み取り中…"
+  ru: "Чтение ярлыка…"
+  fr: "Lecture du raccourci…"
+  ko: "바로 가기를 읽는 중…"
+  th: "กำลังอ่านทางลัด…"
 dnd.open_with:
   en: Open with %{dest}
   zh-TW: 以「%{dest}」開啟
@@ -1586,43 +1622,43 @@ dnd.open_with:
   th: "เปิดด้วย %{dest}"
 # ─── Preview
 ctx.preview:
-  en: "Preview pane (Space for quick look)"
-  zh-TW: "預覽窗格（空白鍵快速預覽）"
-  zh-CN: "预览窗格（空格键快速预览）"
-  de: Vorschaubereich (Leertaste für Schnellansicht)
-  es: Panel de vista previa (Espacio para vista rápida)
-  pt-BR: Painel de visualização (Espaço para visualização rápida)
-  ja: プレビュー ウィンドウ (スペース キーでクイック表示)
-  ru: "Область просмотра (пробел — быстрый просмотр)"
-  fr: "Volet d'aperçu (Espace pour l'aperçu rapide)"
-  ko: "미리 보기 창 (Space: 빠른 미리 보기)"
-  th: "บานหน้าต่างแสดงตัวอย่าง (Space เพื่อดูด่วน)"
+  en: "Preview pane (%{shortcut} for quick look)"
+  zh-TW: "預覽窗格（%{shortcut} 快速預覽）"
+  zh-CN: "预览窗格（%{shortcut} 快速预览）"
+  de: Vorschaubereich (%{shortcut} für Schnellansicht)
+  es: Panel de vista previa (%{shortcut} para vista rápida)
+  pt-BR: Painel de visualização (%{shortcut} para visualização rápida)
+  ja: プレビュー ウィンドウ (%{shortcut} でクイック表示)
+  ru: "Область просмотра (%{shortcut} — быстрый просмотр)"
+  fr: "Volet d'aperçu (%{shortcut} pour l'aperçu rapide)"
+  ko: "미리 보기 창 (%{shortcut}: 빠른 미리 보기)"
+  th: "บานหน้าต่างแสดงตัวอย่าง (%{shortcut} เพื่อดูด่วน)"
 # ─── Photo wall (#289)
 ctx.view_photos:
-  en: "Photos (Ctrl+Shift+9)"
-  zh-TW: "相片（Ctrl+Shift+9）"
-  zh-CN: "照片（Ctrl+Shift+9）"
-  de: "Fotos (Strg+Umschalt+9)"
-  es: "Fotos (Ctrl+Shift+9)"
-  pt-BR: "Fotos (Ctrl+Shift+9)"
-  ja: "写真 (Ctrl+Shift+9)"
-  ru: "Фото (Ctrl+Shift+9)"
-  fr: "Photos (Ctrl+Shift+9)"
-  ko: "사진 (Ctrl+Shift+9)"
-  th: "รูปภาพ (Ctrl+Shift+9)"
+  en: "Photos"
+  zh-TW: "相片"
+  zh-CN: "照片"
+  de: "Fotos"
+  es: "Fotos"
+  pt-BR: "Fotos"
+  ja: "写真"
+  ru: "Фото"
+  fr: "Photos"
+  ko: "사진"
+  th: "รูปภาพ"
 # ─── List view (#364)
 ctx.view_list:
-  en: "List (Ctrl+Shift+5)"
-  zh-TW: "清單（Ctrl+Shift+5）"
-  zh-CN: "列表（Ctrl+Shift+5）"
-  de: "Liste (Strg+Umschalt+5)"
-  es: "Lista (Ctrl+Shift+5)"
-  pt-BR: "Lista (Ctrl+Shift+5)"
-  ja: "一覧 (Ctrl+Shift+5)"
-  ru: "Список (Ctrl+Shift+5)"
-  fr: "Liste (Ctrl+Shift+5)"
-  ko: "목록 (Ctrl+Shift+5)"
-  th: "รายการ (Ctrl+Shift+5)"
+  en: "List"
+  zh-TW: "清單"
+  zh-CN: "列表"
+  de: "Liste"
+  es: "Lista"
+  pt-BR: "Lista"
+  ja: "一覧"
+  ru: "Список"
+  fr: "Liste"
+  ko: "목록"
+  th: "รายการ"
 # ─── Columns view
 ctx.view_columns:
   en: "Columns"
@@ -2114,8 +2150,8 @@ access.reveal:
   ko: "X"
   th: "X"
 # access.reveal on Linux, where the row names the desktop's file manager: a letter of those words
-# that no other row of the file menus has. English, German and French have none left and keep
-# File Explorer's X after the text, as "Add to favorites" keeps its Q.
+# that no other row of the file menus has. English, German, French and Italian have none left and
+# keep File Explorer's X after the text, as "Add to favorites" keeps its Q.
 access.reveal_linux:
   en: "X"
   zh-TW: "X"
@@ -3011,3 +3047,15 @@ access.empty_bin:
   fr: "V"
   ko: "E"
   th: "E"
+dnd.phone_fixed:
+  en: The device doesn't take files here
+  zh-TW: 裝置不允許在這裡放入檔案
+  zh-CN: 设备不允许在这里放入文件
+  de: Das Gerät nimmt hier keine Dateien an
+  es: El dispositivo no admite archivos aquí
+  pt-BR: O dispositivo não aceita arquivos aqui
+  ja: このデバイスはここにファイルを受け付けません
+  ru: "Устройство не принимает сюда файлы"
+  fr: "L'appareil n'accepte pas de fichiers ici"
+  ko: "장치가 여기에 파일을 받지 않습니다"
+  th: "อุปกรณ์ไม่รับไฟล์ที่นี่"

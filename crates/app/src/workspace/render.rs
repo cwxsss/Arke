@@ -35,11 +35,12 @@ impl Render for Workspace {
             self.publish_save_locations(cx);
         }
         self.drop_stale_menu();
+        let place_menu = self.render_place_menu(cx);
         // Tooltips stay hidden under a menu and while the layout editor is open (its layer
         // takes the pointer, so a tooltip shown as it opened would never go).
-        note_menu_open(window, self.menu.is_some() || self.edit.is_some());
+        let menu_open = self.menu.is_some() || place_menu.is_some();
+        note_menu_open(window, menu_open || self.edit.is_some());
         let sidebar_menu = self.render_sidebar_menu(window, cx);
-        let whole_menu = self.render_whole_menu(cx);
         // After the menu: one that just closed gives the keyboard back to the sidebar this frame,
         // which has to hold it now, or nothing does (#795).
         {
@@ -73,6 +74,7 @@ impl Render for Workspace {
         self.welcome_follow_navigation(cx);
         // Once the pages followed the navigation: what the tab shows now is settled.
         self.keys_follow_content(window, cx);
+        let questions = self.render_covered_questions(window, cx);
         Self::whats_new_on_startup(window, cx);
         Self::welcome_on_startup(window, cx);
         self.save_session_if_changed(window, cx);
@@ -223,6 +225,15 @@ impl Render for Workspace {
                 let view = this.active_view().clone();
                 view.update(cx, |e, cx| e.go_forward(a, window, cx));
             }))
+            // From a page or the sidebar; a pane with the keyboard undoes by itself.
+            .on_action(cx.listener(|this, a: &crate::explorer::UndoFileOp, window, cx| {
+                let view = this.active_view().clone();
+                view.update(cx, |e, cx| e.undo_file_op(a, window, cx));
+            }))
+            .on_action(cx.listener(|this, a: &crate::explorer::RedoFileOp, window, cx| {
+                let view = this.active_view().clone();
+                view.update(cx, |e, cx| e.redo_file_op(a, window, cx));
+            }))
             .capture_action(cx.listener(|this, _: &crate::explorer::GoBack, window, cx| {
                 if Self::across_tabs(cx) {
                     cx.stop_propagation();
@@ -303,7 +314,8 @@ impl Render for Workspace {
             .children(self.render_docks(window, cx))
             .children(editor)
             .children(sidebar_menu)
-            .children(whole_menu)
+            .children(place_menu)
+            .children(questions)
             .children(self.render_welcome_tip(cx))
             .children(update_page::update_notice(cx))
             .children(self.render_updated_notice(cx))
@@ -393,7 +405,7 @@ impl Workspace {
         let view = self.active_view().read(cx);
         let current = view
             .current_path()
-            .filter(|p| p.is_absolute() && !view.on_remote())
+            .filter(|p| p.is_absolute() && !view.off_disk())
             .map(std::path::Path::to_path_buf);
         let mut history = Vec::new();
         for path in self
@@ -403,7 +415,10 @@ impl Workspace {
             .filter_map(|p| p.view.read(cx).current_path())
             .chain(s.recent.iter().map(|p| p.as_path()))
         {
-            if path.is_absolute() && !history.iter().any(|p| p == path) {
+            if path.is_absolute()
+                && !arke_core::site::off_disk(path)
+                && !history.iter().any(|p| p == path)
+            {
                 history.push(path.to_path_buf());
             }
             if history.len() == 32 {
@@ -457,9 +472,9 @@ impl Workspace {
         let wide_title = top && Self::tabs_in_title(cx);
         let mut header = None;
         let content = match self.render_settings_page(window, cx, &mut header) {
-            Some(page) => page,
+            Some(page) => self.over_covered_pane(page, cx),
             None => match self.render_recycle_page(window, cx) {
-                Some(page) => page,
+                Some(page) => self.over_covered_pane(page, cx),
                 None => match self.render_home_page(window, cx, &mut header) {
                     Some(page) => page,
                     None => {
@@ -468,7 +483,7 @@ impl Workspace {
                         } else if let Some(page) = self.render_whats_new_page(window, cx) {
                             page
                         } else if let Some(page) = self.render_welcome_page(window, cx) {
-                            page
+                            self.over_covered_pane(page, cx)
                         } else {
                             self.hand_start_clock(start_clock, cx);
                             let view = self.active_view().clone();
@@ -787,7 +802,9 @@ impl Workspace {
                 .id("strip-new-tab")
                 .debug_selector(|| "strip-new-tab".to_owned())
                 .a11y_button(t!("sidebar.new_tab"))
-                .aria_keyshortcuts("Ctrl+T")
+                .when_some(crate::commands::key_now("go_to_folder", cx), |d, key| {
+                    d.aria_keyshortcuts(key)
+                })
                 .size(theme::h_ctl())
                 .flex()
                 .flex_none()

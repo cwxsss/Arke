@@ -1,8 +1,8 @@
 _version: 2
 # UI text: browsing a folder (the list, columns, views, selection, search and filters, the
 # preview, Properties, the path bar, split view). The UI text is split by topic over the files of
-# this folder; rust-i18n reads them all. To add a language, add a line under each key in every
-# file (e.g. ja: ...) and map it in arke_platform::locale::locale_for.
+# this folder; rust-i18n reads them all. To add a language, run `cargo xtask i18n add <code>`
+# (CONTRIBUTING.md): it adds the language to crates/lang and writes the texts to translate.
 # %{name} is substituted; %USERPROFILE% (no braces) is left as is.
 
 # ─── Known folders and drives (win::load_places)
@@ -92,77 +92,77 @@ place.videos:
   th: "วิดีโอ"
 # ─── Top bar
 nav.back:
-  en: Back (Alt+←)
-  zh-TW: 返回（Alt+←）
-  zh-CN: 后退（Alt+←）
-  de: Zurück (Alt+←)
-  es: Atrás (Alt+←)
-  pt-BR: Voltar (Alt+←)
-  ja: 戻る (Alt+←)
-  ru: "Назад (Alt+←)"
-  fr: "Précédent (Alt+←)"
-  ko: "뒤로 (Alt+←)"
-  th: "ย้อนกลับ (Alt+←)"
+  en: Back
+  zh-TW: 返回
+  zh-CN: 后退
+  de: Zurück
+  es: Atrás
+  pt-BR: Voltar
+  ja: 戻る
+  ru: "Назад"
+  fr: "Précédent"
+  ko: "뒤로"
+  th: "ย้อนกลับ"
 nav.forward:
-  en: Forward (Alt+→)
-  zh-TW: 前進（Alt+→）
-  zh-CN: 前进（Alt+→）
-  de: Vorwärts (Alt+→)
-  es: Adelante (Alt+→)
-  pt-BR: Avançar (Alt+→)
-  ja: 進む (Alt+→)
-  ru: "Вперед (Alt+→)"
-  fr: "Suivant (Alt+→)"
-  ko: "앞으로 (Alt+→)"
-  th: "ไปข้างหน้า (Alt+→)"
+  en: Forward
+  zh-TW: 前進
+  zh-CN: 前进
+  de: Vorwärts
+  es: Adelante
+  pt-BR: Avançar
+  ja: 進む
+  ru: "Вперед"
+  fr: "Suivant"
+  ko: "앞으로"
+  th: "ไปข้างหน้า"
 nav.back_to:
-  en: "Back to %{folder} (Alt+←)"
-  zh-TW: "返回「%{folder}」（Alt+←）"
-  zh-CN: "后退到“%{folder}”（Alt+←）"
-  de: "Zurück zu %{folder} (Alt+←)"
-  es: "Atrás a %{folder} (Alt+←)"
-  pt-BR: "Voltar para %{folder} (Alt+←)"
-  ja: "%{folder} に戻る (Alt+←)"
-  ru: "Назад в «%{folder}» (Alt+←)"
-  fr: "Retour à %{folder} (Alt+←)"
-  ko: "%{folder}(으)로 뒤로 (Alt+←)"
-  th: "ย้อนกลับไปที่ %{folder} (Alt+←)"
+  en: "Back to %{folder}"
+  zh-TW: "返回「%{folder}」"
+  zh-CN: "后退到“%{folder}”"
+  de: "Zurück zu %{folder}"
+  es: "Atrás a %{folder}"
+  pt-BR: "Voltar para %{folder}"
+  ja: "%{folder} に戻る"
+  ru: "Назад в «%{folder}»"
+  fr: "Retour à %{folder}"
+  ko: "%{folder}(으)로 뒤로"
+  th: "ย้อนกลับไปที่ %{folder}"
 nav.forward_to:
-  en: "Forward to %{folder} (Alt+→)"
-  zh-TW: "前進到「%{folder}」（Alt+→）"
-  zh-CN: "前进到“%{folder}”（Alt+→）"
-  de: "Vorwärts zu %{folder} (Alt+→)"
-  es: "Adelante a %{folder} (Alt+→)"
-  pt-BR: "Avançar para %{folder} (Alt+→)"
-  ja: "%{folder} に進む (Alt+→)"
-  ru: "Вперед в «%{folder}» (Alt+→)"
-  fr: "Avancer à %{folder} (Alt+→)"
-  ko: "%{folder}(으)로 앞으로 (Alt+→)"
-  th: "ไปข้างหน้าที่ %{folder} (Alt+→)"
+  en: "Forward to %{folder}"
+  zh-TW: "前進到「%{folder}」"
+  zh-CN: "前进到“%{folder}”"
+  de: "Vorwärts zu %{folder}"
+  es: "Adelante a %{folder}"
+  pt-BR: "Avançar para %{folder}"
+  ja: "%{folder} に進む"
+  ru: "Вперед в «%{folder}»"
+  fr: "Avancer à %{folder}"
+  ko: "%{folder}(으)로 앞으로"
+  th: "ไปข้างหน้าที่ %{folder}"
 nav.up:
-  en: Up (Alt+↑)
-  zh-TW: 上一層（Alt+↑）
-  zh-CN: 上一级（Alt+↑）
-  de: Nach oben (Alt+↑)
-  es: Subir (Alt+↑)
-  pt-BR: Acima (Alt+↑)
-  ja: 上へ (Alt+↑)
-  ru: "Вверх (Alt+↑)"
-  fr: "Monter d'un niveau (Alt+↑)"
-  ko: "위로 (Alt+↑)"
-  th: "ขึ้นไปหนึ่งระดับ (Alt+↑)"
+  en: Up
+  zh-TW: 上一層
+  zh-CN: 上一级
+  de: Nach oben
+  es: Subir
+  pt-BR: Acima
+  ja: 上へ
+  ru: "Вверх"
+  fr: "Monter d'un niveau"
+  ko: "위로"
+  th: "ขึ้นไปหนึ่งระดับ"
 nav.refresh:
-  en: Refresh (F5)
-  zh-TW: 重新整理（F5）
-  zh-CN: 刷新（F5）
-  de: Aktualisieren (F5)
-  es: Actualizar (F5)
-  pt-BR: Atualizar (F5)
-  ja: 最新の情報に更新 (F5)
-  ru: "Обновить (F5)"
-  fr: "Actualiser (F5)"
-  ko: "새로 고침 (F5)"
-  th: "รีเฟรช (F5)"
+  en: Refresh
+  zh-TW: 重新整理
+  zh-CN: 刷新
+  de: Aktualisieren
+  es: Actualizar
+  pt-BR: Atualizar
+  ja: 最新の情報に更新
+  ru: "Обновить"
+  fr: "Actualiser"
+  ko: "새로 고침"
+  th: "รีเฟรช"
 path.placeholder:
   en: Type a path, e.g. C:\Windows or %USERPROFILE%
   zh-TW: 輸入路徑，例如 C:\Windows 或 %USERPROFILE%
@@ -188,29 +188,29 @@ filter.quick:
   ko: 현재 폴더 필터링
   th: กรองโฟลเดอร์นี้
 filter.placeholder:
-  en: Search (Ctrl+F)
-  zh-TW: 搜尋（Ctrl+F）
-  zh-CN: 搜索（Ctrl+F）
-  de: Suchen (Strg+F)
-  es: Buscar (Ctrl+F)
-  pt-BR: Pesquisar (Ctrl+F)
-  ja: 検索 (Ctrl+F)
-  ru: "Поиск (Ctrl+F)"
-  fr: "Rechercher (Ctrl+F)"
-  ko: "검색 (Ctrl+F)"
-  th: "ค้นหา (Ctrl+F)"
+  en: Search
+  zh-TW: 搜尋
+  zh-CN: 搜索
+  de: Suchen
+  es: Buscar
+  pt-BR: Pesquisar
+  ja: 検索
+  ru: "Поиск"
+  fr: "Rechercher"
+  ko: "검색"
+  th: "ค้นหา"
 filter.placeholder_in:
-  en: "Search %{folder} (Ctrl+F)"
-  zh-TW: "搜尋「%{folder}」（Ctrl+F）"
-  zh-CN: "搜索“%{folder}”（Ctrl+F）"
-  de: "In %{folder} suchen (Strg+F)"
-  es: "Buscar en %{folder} (Ctrl+F)"
-  pt-BR: "Pesquisar em %{folder} (Ctrl+F)"
-  ja: "%{folder} を検索 (Ctrl+F)"
-  ru: "Поиск в «%{folder}» (Ctrl+F)"
-  fr: "Rechercher dans %{folder} (Ctrl+F)"
-  ko: "%{folder} 검색 (Ctrl+F)"
-  th: "ค้นหาใน %{folder} (Ctrl+F)"
+  en: "Search %{folder}"
+  zh-TW: "搜尋「%{folder}」"
+  zh-CN: "搜索“%{folder}”"
+  de: "In %{folder} suchen"
+  es: "Buscar en %{folder}"
+  pt-BR: "Pesquisar em %{folder}"
+  ja: "%{folder} を検索"
+  ru: "Поиск в «%{folder}»"
+  fr: "Rechercher dans %{folder}"
+  ko: "%{folder} 검색"
+  th: "ค้นหาใน %{folder}"
 filter.chip_tip:
   en: Show this filter in the search box
   zh-TW: 在搜尋框中顯示這個篩選
@@ -1672,17 +1672,17 @@ time.date:
   ko: "%{year}/%{month}/%{day}"
   th: "%{day}/%{month}/%{year}"
 path.edit_tip:
-  en: Click to type a path (Ctrl+L)
-  zh-TW: 按一下以輸入路徑（Ctrl+L）
-  zh-CN: 单击以输入路径（Ctrl+L）
-  de: Klicken, um einen Pfad einzugeben (Strg+L)
-  es: Haga clic para escribir una ruta (Ctrl+L)
-  pt-BR: Clique para digitar um caminho (Ctrl+L)
-  ja: クリックしてパスを入力 (Ctrl+L)
-  ru: "Нажмите, чтобы ввести путь (Ctrl+L)"
-  fr: "Cliquez pour saisir un chemin (Ctrl+L)"
-  ko: "클릭하여 경로 입력 (Ctrl+L)"
-  th: "คลิกเพื่อพิมพ์พาธ (Ctrl+L)"
+  en: Click to type a path
+  zh-TW: 按一下以輸入路徑
+  zh-CN: 单击以输入路径
+  de: Klicken, um einen Pfad einzugeben
+  es: Haga clic para escribir una ruta
+  pt-BR: Clique para digitar um caminho
+  ja: クリックしてパスを入力
+  ru: "Нажмите, чтобы ввести путь"
+  fr: "Cliquez pour saisir un chemin"
+  ko: "클릭하여 경로 입력"
+  th: "คลิกเพื่อพิมพ์พาธ"
 path.no_folders:
   en: No folders
   zh-TW: 沒有資料夾
@@ -1971,18 +1971,30 @@ group.size_gigantic:
   fr: "Gigantesque (> 4 Go)"
   ko: "거대 (> 4 GB)"
   th: "ใหญ่มหึมา (> 4 GB)"
+key.with:
+  en: "%{label} (%{shortcut})"
+  zh-TW: "%{label}（%{shortcut}）"
+  zh-CN: "%{label}（%{shortcut}）"
+  de: "%{label} (%{shortcut})"
+  es: "%{label} (%{shortcut})"
+  pt-BR: "%{label} (%{shortcut})"
+  ja: "%{label} (%{shortcut})"
+  ru: "%{label} (%{shortcut})"
+  fr: "%{label} (%{shortcut})"
+  ko: "%{label} (%{shortcut})"
+  th: "%{label} (%{shortcut})"
 info.hidden:
-  en: "%{count} hidden (Ctrl+H to show)"
-  zh-TW: 另有 %{count} 個隱藏（Ctrl+H 顯示）
-  zh-CN: 另有 %{count} 个隐藏项（Ctrl+H 显示）
-  de: "%{count} ausgeblendet (Strg+H zum Anzeigen)"
-  es: "%{count} ocultos (Ctrl+H para mostrar)"
-  pt-BR: "%{count} ocultos (Ctrl+H para mostrar)"
-  ja: "%{count} 個非表示 (Ctrl+H で表示)"
-  ru: "Скрыто: %{count} (Ctrl+H — показать)"
-  fr: "%{count} masqués (Ctrl+H pour afficher)"
-  ko: "%{count}개 숨김 (Ctrl+H로 표시)"
-  th: "ซ่อนอยู่ %{count} รายการ (กด Ctrl+H เพื่อแสดง)"
+  en: "%{count} hidden (%{shortcut} to show)"
+  zh-TW: 另有 %{count} 個隱藏（%{shortcut} 顯示）
+  zh-CN: 另有 %{count} 个隐藏项（%{shortcut} 显示）
+  de: "%{count} ausgeblendet (%{shortcut} zum Anzeigen)"
+  es: "%{count} ocultos (%{shortcut} para mostrar)"
+  pt-BR: "%{count} ocultos (%{shortcut} para mostrar)"
+  ja: "%{count} 個非表示 (%{shortcut} で表示)"
+  ru: "Скрыто: %{count} (%{shortcut} — показать)"
+  fr: "%{count} masqués (%{shortcut} pour afficher)"
+  ko: "%{count}개 숨김 (표시: %{shortcut})"
+  th: "ซ่อนอยู่ %{count} รายการ (กด %{shortcut} เพื่อแสดง)"
 info.hidden_short:
   en: "%{count} hidden"
   zh-TW: "%{count} 個隱藏"
@@ -2189,6 +2201,66 @@ col.dimensions:
   fr: "Dimensions"
   ko: "치수"
   th: "ขนาดภาพ"
+col.packed:
+  en: Compressed size
+  zh-TW: 壓縮後大小
+  zh-CN: 压缩后大小
+  de: Komprimierte Größe
+  es: Tamaño comprimido
+  pt-BR: Tamanho compactado
+  ja: 圧縮サイズ
+  ru: "Сжатый размер"
+  fr: "Taille compressée"
+  ko: "압축된 크기"
+  th: "ขนาดที่บีบอัด"
+col.ratio:
+  en: Ratio
+  zh-TW: 比例
+  zh-CN: 比率
+  de: Verhältnis
+  es: Relación
+  pt-BR: Taxa
+  ja: 圧縮率
+  ru: "Степень сжатия"
+  fr: "Ratio"
+  ko: "비율"
+  th: "อัตราส่วน"
+ctx.extract:
+  en: Extract
+  zh-TW: 解壓縮
+  zh-CN: 解压
+  de: Extrahieren
+  es: Extraer
+  pt-BR: Extrair
+  ja: 展開
+  ru: "Извлечь"
+  fr: "Extraire"
+  ko: "압축 풀기"
+  th: "แตกไฟล์"
+props.method:
+  en: Compression method
+  zh-TW: 壓縮方法
+  zh-CN: 压缩方法
+  de: Komprimierungsmethode
+  es: Método de compresión
+  pt-BR: Método de compactação
+  ja: 圧縮方式
+  ru: "Метод сжатия"
+  fr: "Méthode de compression"
+  ko: "압축 방법"
+  th: "วิธีการบีบอัด"
+archive.locked:
+  en: Needs the password
+  zh-TW: 需要密碼
+  zh-CN: 需要密码
+  de: Passwort erforderlich
+  es: Necesita la contraseña
+  pt-BR: Precisa da senha
+  ja: パスワードが必要
+  ru: "Нужен пароль"
+  fr: "Mot de passe requis"
+  ko: "암호 필요"
+  th: "ต้องใช้รหัสผ่าน"
 col.sort_hint:
   en: "Shift+click to also sort by this"
   zh-TW: "Shift+按一下：同時依此排序"
@@ -2381,18 +2453,54 @@ list.no_shares:
   fr: "Aucun dossier partagé"
   ko: "공유 폴더가 없습니다"
   th: "ไม่มีโฟลเดอร์ที่แชร์"
+list.empty_archive:
+  en: This archive is empty
+  zh-TW: 這個壓縮檔是空的
+  zh-CN: 这个压缩包是空的
+  de: Dieses Archiv ist leer
+  es: Este archivo comprimido está vacío
+  pt-BR: Este arquivo compactado está vazio
+  ja: このアーカイブは空です
+  ru: "Этот архив пуст"
+  fr: "Cette archive est vide"
+  ko: "이 압축 파일은 비어 있습니다"
+  th: "ไฟล์บีบอัดนี้ว่างเปล่า"
+list.archive_left_out:
+  en: It only has links, or items whose names are unsafe to extract
+  zh-TW: 裡面只有連結，或名稱解壓縮時不安全的項目
+  zh-CN: 里面只有链接，或名称解压时不安全的项目
+  de: Es enthält nur Verknüpfungen oder Elemente, deren Namen beim Extrahieren unsicher sind
+  es: Solo tiene enlaces o elementos cuyos nombres no son seguros de extraer
+  pt-BR: Só tem links ou itens cujos nomes não são seguros para extrair
+  ja: リンク、または展開すると安全でない名前の項目しかありません
+  ru: "В нём только ссылки или элементы с именами, которые небезопасно извлекать"
+  fr: "Elle ne contient que des liens ou des éléments dont le nom n'est pas sûr à extraire"
+  ko: "링크 또는 압축을 풀기에 안전하지 않은 이름의 항목만 있습니다"
+  th: "มีเพียงลิงก์ หรือรายการที่ชื่อไม่ปลอดภัยต่อการแตกไฟล์"
 list.empty_hint:
-  en: Drag files here, or press Ctrl+Shift+N for a new folder
-  zh-TW: 把檔案拖進來，或按 Ctrl+Shift+N 新增資料夾
-  zh-CN: 将文件拖到这里，或按 Ctrl+Shift+N 新建文件夹
-  de: Dateien hierher ziehen oder Strg+Umschalt+N für einen neuen Ordner drücken
-  es: Arrastre archivos aquí o presione Ctrl+Shift+N para crear una carpeta
-  pt-BR: Arraste arquivos para cá ou pressione Ctrl+Shift+N para uma nova pasta
-  ja: ここにファイルをドラッグするか、Ctrl+Shift+N で新しいフォルダーを作成
-  ru: "Перетащите сюда файлы или нажмите Ctrl+Shift+N, чтобы создать папку"
-  fr: "Faites glisser des fichiers ici ou appuyez sur Ctrl+Shift+N pour créer un dossier"
-  ko: "여기로 파일을 끌어 놓거나 Ctrl+Shift+N을 눌러 새 폴더를 만드세요"
-  th: "ลากไฟล์มาวางที่นี่ หรือกด Ctrl+Shift+N เพื่อสร้างโฟลเดอร์ใหม่"
+  en: "Drag files here, or press %{shortcut} for a new folder"
+  zh-TW: "把檔案拖進來，或按 %{shortcut} 新增資料夾"
+  zh-CN: "将文件拖到这里，或按 %{shortcut} 新建文件夹"
+  de: "Dateien hierher ziehen oder %{shortcut} für einen neuen Ordner drücken"
+  es: "Arrastre archivos aquí o presione %{shortcut} para crear una carpeta"
+  pt-BR: "Arraste arquivos para cá ou pressione %{shortcut} para uma nova pasta"
+  ja: "ここにファイルをドラッグするか、%{shortcut} で新しいフォルダーを作成"
+  ru: "Перетащите сюда файлы или нажмите %{shortcut}, чтобы создать папку"
+  fr: "Faites glisser des fichiers ici ou appuyez sur %{shortcut} pour créer un dossier"
+  ko: "여기로 파일을 끌어 놓거나 %{shortcut} 키를 눌러 새 폴더를 만드세요"
+  th: "ลากไฟล์มาวางที่นี่ หรือกด %{shortcut} เพื่อสร้างโฟลเดอร์ใหม่"
+list.empty_drop:
+  en: Drag files here
+  zh-TW: 把檔案拖進來
+  zh-CN: 将文件拖到这里
+  de: Dateien hierher ziehen
+  es: Arrastre archivos aquí
+  pt-BR: Arraste arquivos para cá
+  ja: ここにファイルをドラッグ
+  ru: "Перетащите сюда файлы"
+  fr: "Faites glisser des fichiers ici"
+  ko: "여기로 파일을 끌어 놓으세요"
+  th: "ลากไฟล์มาวางที่นี่"
 list.failed_title:
   en: "Couldn't open “%{name}”"
   zh-TW: 無法開啟「%{name}」
@@ -2406,17 +2514,17 @@ list.failed_title:
   ko: "“%{name}”을(를) 열 수 없습니다"
   th: "ไม่สามารถเปิด “%{name}”"
 list.failed_edit:
-  en: Edit path (Ctrl+L)
-  zh-TW: 修改路徑（Ctrl+L）
-  zh-CN: 编辑路径（Ctrl+L）
-  de: Pfad bearbeiten (Strg+L)
-  es: Editar ruta (Ctrl+L)
-  pt-BR: Editar caminho (Ctrl+L)
-  ja: パスを編集 (Ctrl+L)
-  ru: "Изменить путь (Ctrl+L)"
-  fr: "Modifier le chemin (Ctrl+L)"
-  ko: "경로 편집 (Ctrl+L)"
-  th: "แก้ไขพาธ (Ctrl+L)"
+  en: Edit path
+  zh-TW: 修改路徑
+  zh-CN: 编辑路径
+  de: Pfad bearbeiten
+  es: Editar ruta
+  pt-BR: Editar caminho
+  ja: パスを編集
+  ru: "Изменить путь"
+  fr: "Modifier le chemin"
+  ko: "경로 편집"
+  th: "แก้ไขพาธ"
 # A folder whose permissions refuse the user: adds the user to them for good, after the system's
 # permission prompt, as File Explorer's Continue does (#1085). Also the error toast's button.
 list.get_access:
@@ -3716,6 +3824,18 @@ preview.cloud:
   fr: "Fichier en ligne uniquement ; il est téléchargé à l'ouverture"
   ko: "온라인 전용 파일입니다. 열면 다운로드됩니다"
   th: "ไฟล์ออนไลน์เท่านั้น จะดาวน์โหลดเมื่อเปิด"
+preview.locked:
+  en: A password is needed to see this file
+  zh-TW: 需要密碼才能看到這個檔案
+  zh-CN: 需要密码才能查看此文件
+  de: Zum Anzeigen dieser Datei ist ein Kennwort erforderlich
+  es: Se necesita una contraseña para ver este archivo
+  pt-BR: É necessária uma senha para ver este arquivo
+  ja: このファイルを表示するにはパスワードが必要です
+  ru: "Чтобы просмотреть этот файл, нужен пароль"
+  fr: "Un mot de passe est nécessaire pour voir ce fichier"
+  ko: "이 파일을 보려면 암호가 필요합니다"
+  th: "ต้องใช้รหัสผ่านเพื่อดูไฟล์นี้"
 # ─── Whole-computer search (search box scope)
 search.index_enable_tip:
   en: "Index file names on local drives"
@@ -4054,6 +4174,18 @@ preview.pdf_unreadable:
   fr: "Impossible d'afficher l'aperçu de ce PDF (il est peut-être protégé ou endommagé)"
   ko: "이 PDF는 미리 볼 수 없습니다(보호되어 있거나 손상되었을 수 있습니다)"
   th: "ไม่สามารถแสดงตัวอย่าง PDF นี้ได้ (อาจถูกป้องกันหรือเสียหาย)"
+preview.pdf_missing:
+  en: "This PC's Windows has no PDF preview component"
+  zh-TW: "這台電腦的 Windows 沒有 PDF 預覽元件"
+  zh-CN: "这台电脑的 Windows 没有 PDF 预览组件"
+  de: "Windows auf diesem PC hat keine Komponente für die PDF-Vorschau"
+  es: "Windows en este equipo no tiene el componente de vista previa de PDF"
+  pt-BR: "O Windows deste computador não tem o componente de visualização de PDF"
+  ja: "この PC の Windows には PDF プレビューのコンポーネントがありません"
+  ru: "В Windows на этом компьютере нет компонента просмотра PDF"
+  fr: "Windows sur ce PC n'a pas le composant d'aperçu des PDF"
+  ko: "이 PC의 Windows에는 PDF 미리 보기 구성 요소가 없습니다"
+  th: "Windows ของพีซีเครื่องนี้ไม่มีส่วนประกอบสำหรับแสดงตัวอย่าง PDF"
 preview.pages:
   en: Pages
   zh-TW: 頁數

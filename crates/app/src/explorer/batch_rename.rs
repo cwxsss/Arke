@@ -145,7 +145,10 @@ impl Explorer {
         })
     }
     pub(crate) fn open_batch_rename(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if self.search.mode || self.batch_rename.is_some() {
+        if self.search.mode
+            || self.batch_rename.is_some()
+            || self.current_path().is_some_and(arke_core::site::off_disk)
+        {
             return;
         }
         let Some(dir) = self.current_path().map(PathBuf::from) else {

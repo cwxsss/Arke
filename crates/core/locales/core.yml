@@ -638,6 +638,18 @@ io.too_large:
   fr: "Le fichier est trop volumineux"
   ko: "파일이 너무 큽니다"
   th: "ไฟล์ใหญ่เกินไป"
+io.not_in_archive:
+  en: Not available inside an archive
+  zh-TW: 壓縮檔裡無法使用這項功能
+  zh-CN: 压缩文件中无法使用此功能
+  de: In einem Archiv nicht verfügbar
+  es: No disponible dentro de un archivo comprimido
+  pt-BR: Indisponível dentro de um arquivo compactado
+  ja: アーカイブの中では使えません
+  ru: "Недоступно внутри архива"
+  fr: "Indisponible à l'intérieur d'une archive"
+  ko: "압축 파일 안에서는 사용할 수 없습니다"
+  th: "ใช้ไม่ได้ภายในไฟล์บีบอัด"
 # ─── Extraction (archive)
 archive.folder_fallback:
   en: Extracted
@@ -891,6 +903,162 @@ archive.missing_part:
   fr: "Une partie de cette archive fractionnée est introuvable : %{name}"
   ko: "이 분할 압축 파일의 일부가 없습니다: %{name}"
   th: "ไฟล์บีบอัดแบบแบ่งส่วนนี้ขาดบางส่วน: %{name}"
+archive.changed:
+  en: "%{name} was changed after it was opened. Refresh and try again."
+  zh-TW: "%{name} 在開啟之後被更動過。請重新整理後再試一次。"
+  zh-CN: "%{name} 在打开之后被更改过。请刷新后重试。"
+  de: "%{name} wurde nach dem Öffnen geändert. Aktualisieren Sie und versuchen Sie es erneut."
+  es: "%{name} ha cambiado después de abrirse. Actualiza e inténtalo de nuevo."
+  pt-BR: "%{name} foi alterado depois de ser aberto. Atualize e tente novamente."
+  ja: "%{name} は開いた後に変更されました。最新の情報に更新してから、もう一度お試しください。"
+  ru: "%{name} был изменен после открытия. Обновите и повторите попытку."
+  fr: "%{name} a été modifié après son ouverture. Actualisez, puis réessayez."
+  ko: "%{name}이(가) 연 후에 변경되었습니다. 새로 고친 다음 다시 시도하세요."
+  th: "%{name} ถูกเปลี่ยนแปลงหลังจากเปิด โปรดรีเฟรชแล้วลองอีกครั้ง"
+archive.not_there:
+  en: "%{name} isn't in the archive"
+  zh-TW: "壓縮檔裡沒有 %{name}"
+  zh-CN: "压缩文件里没有 %{name}"
+  de: "%{name} ist nicht im Archiv"
+  es: "%{name} no está en el archivo comprimido"
+  pt-BR: "%{name} não está no arquivo compactado"
+  ja: "%{name} はアーカイブ内にありません"
+  ru: "%{name} нет в архиве"
+  fr: "%{name} n'est pas dans l'archive"
+  ko: "%{name}이(가) 압축 파일에 없습니다"
+  th: "ไม่มี %{name} ในไฟล์บีบอัด"
+archive.declined:
+  en: The archive's password is needed
+  zh-TW: 需要這個壓縮檔的密碼
+  zh-CN: 需要此压缩文件的密码
+  de: Das Passwort des Archivs wird benötigt
+  es: Se necesita la contraseña del archivo comprimido
+  pt-BR: A senha do arquivo compactado é necessária
+  ja: アーカイブのパスワードが必要です
+  ru: Требуется пароль архива
+  fr: "Le mot de passe de l'archive est nécessaire"
+  ko: 압축 파일의 암호가 필요합니다
+  th: ต้องใช้รหัสผ่านของไฟล์บีบอัด
+archive.into_itself:
+  en: "%{name} can't be moved into itself"
+  zh-TW: "無法把 %{name} 移到它自己裡面"
+  zh-CN: "无法把 %{name} 移到它自己里面"
+  de: "%{name} kann nicht in sich selbst verschoben werden"
+  es: "%{name} no se puede mover dentro de sí mismo"
+  pt-BR: "%{name} não pode ser movido para dentro de si mesmo"
+  ja: "%{name} をそれ自身の中に移動することはできません"
+  ru: "%{name} нельзя переместить в саму себя"
+  fr: "%{name} ne peut pas être déplacé dans lui-même"
+  ko: "%{name}을(를) 자기 자신 안으로 이동할 수 없습니다"
+  th: "ย้าย %{name} เข้าไปในตัวเองไม่ได้"
+archive.replace_failed:
+  en: "The zip file couldn't be replaced and is unchanged: %{error}"
+  zh-TW: "無法取代 zip 檔，原本的檔案沒有更動：%{error}"
+  zh-CN: "无法替换 zip 文件，原来的文件没有更改：%{error}"
+  de: "Die ZIP-Datei konnte nicht ersetzt werden und ist unverändert: %{error}"
+  es: "No se pudo reemplazar el archivo zip, que sigue sin cambios: %{error}"
+  pt-BR: "Não foi possível substituir o arquivo zip, que continua inalterado: %{error}"
+  ja: "zip ファイルを置き換えられませんでした。元のファイルは変更されていません: %{error}"
+  ru: "Не удалось заменить ZIP-файл, он остался без изменений: %{error}"
+  fr: "Impossible de remplacer le fichier zip, qui reste inchangé : %{error}"
+  ko: "zip 파일을 바꿀 수 없습니다. 원래 파일은 그대로입니다: %{error}"
+  th: "แทนที่ไฟล์ zip ไม่ได้ ไฟล์เดิมยังไม่เปลี่ยนแปลง: %{error}"
+archive.check_failed:
+  en: The changed zip file didn't read back correctly, so the original was kept unchanged
+  zh-TW: 更動後的 zip 檔讀回來不正確，所以保留原本的檔案，沒有更動
+  zh-CN: 更改后的 zip 文件读回来不正确，所以保留原来的文件，没有更改
+  de: Die geänderte ZIP-Datei ließ sich nicht korrekt lesen, daher blieb das Original unverändert
+  es: El archivo zip modificado no se pudo leer correctamente, así que el original se dejó sin cambios
+  pt-BR: O arquivo zip alterado não pôde ser lido corretamente, então o original foi mantido sem alterações
+  ja: 変更後の zip ファイルを正しく読み取れなかったため、元のファイルは変更していません
+  ru: "Измененный ZIP-файл не удалось правильно прочитать, поэтому исходный оставлен без изменений"
+  fr: "Le fichier zip modifié n'a pas pu être relu correctement, l'original a donc été conservé tel quel"
+  ko: "변경된 zip 파일을 올바르게 다시 읽을 수 없어 원래 파일을 그대로 두었습니다"
+  th: "อ่านไฟล์ zip ที่เปลี่ยนแล้วกลับมาไม่ถูกต้อง จึงเก็บไฟล์เดิมไว้โดยไม่เปลี่ยนแปลง"
+archive.fixed_format:
+  en: Only zip files can be changed. Items can still be copied out of this one.
+  zh-TW: 只有 zip 檔可以更動。這個壓縮檔裡的項目仍然可以複製出來。
+  zh-CN: 只有 zip 文件可以更改。此压缩文件里的项目仍然可以复制出来。
+  de: Nur ZIP-Dateien können geändert werden. Elemente lassen sich weiterhin aus diesem Archiv kopieren.
+  es: Solo se pueden modificar los archivos zip. Aun así, puedes copiar elementos desde este.
+  pt-BR: Somente arquivos zip podem ser alterados. Ainda é possível copiar itens deste arquivo.
+  ja: 変更できるのは zip ファイルだけです。このアーカイブから項目をコピーすることはできます。
+  ru: "Изменять можно только ZIP-файлы. Из этого архива элементы можно копировать."
+  fr: "Seuls les fichiers zip peuvent être modifiés. Vous pouvez toujours copier des éléments depuis cette archive."
+  ko: "zip 파일만 변경할 수 있습니다. 이 압축 파일에서 항목을 복사할 수는 있습니다."
+  th: "เปลี่ยนได้เฉพาะไฟล์ zip แต่ยังคัดลอกรายการออกจากไฟล์นี้ได้"
+archive.fixed_split:
+  en: This zip file is split into several files, so it can't be changed
+  zh-TW: 這個 zip 檔分成好幾個檔案，所以無法更動
+  zh-CN: 此 zip 文件分成了多个文件，所以无法更改
+  de: Diese ZIP-Datei ist auf mehrere Dateien aufgeteilt und kann daher nicht geändert werden
+  es: Este archivo zip está dividido en varios archivos, por lo que no se puede modificar
+  pt-BR: Este arquivo zip está dividido em vários arquivos, por isso não pode ser alterado
+  ja: この zip ファイルは複数のファイルに分割されているため、変更できません
+  ru: "Этот ZIP-файл разбит на несколько файлов, поэтому его нельзя изменить"
+  fr: "Ce fichier zip est réparti sur plusieurs fichiers, il ne peut donc pas être modifié"
+  ko: "이 zip 파일은 여러 파일로 나뉘어 있어 변경할 수 없습니다"
+  th: "ไฟล์ zip นี้แบ่งเป็นหลายไฟล์ จึงเปลี่ยนไม่ได้"
+archive.fixed_program:
+  en: This zip file has something else in front of it, such as a program that unpacks it, so it can't be changed
+  zh-TW: 這個 zip 檔前面還有別的內容（例如自動解壓縮的程式），所以無法更動
+  zh-CN: 此 zip 文件前面还有其他内容（例如自动解压的程序），所以无法更改
+  de: Vor dieser ZIP-Datei steht noch etwas anderes, etwa ein Programm zum Entpacken, daher kann sie nicht geändert werden
+  es: Este archivo zip tiene algo delante, como un programa que lo extrae, por lo que no se puede modificar
+  pt-BR: Este arquivo zip tem algo antes dele, como um programa que o extrai, por isso não pode ser alterado
+  ja: この zip ファイルの前には別の内容（自己展開プログラムなど）があるため、変更できません
+  ru: "Перед этим ZIP-файлом есть другие данные, например программа для его распаковки, поэтому его нельзя изменить"
+  fr: "Ce fichier zip est précédé d'autre chose, par exemple un programme qui l'extrait, il ne peut donc pas être modifié"
+  ko: "이 zip 파일 앞에 압축을 푸는 프로그램 같은 다른 내용이 있어 변경할 수 없습니다"
+  th: "ไฟล์ zip นี้มีอย่างอื่นอยู่ข้างหน้า เช่น โปรแกรมที่ใช้แตกไฟล์ จึงเปลี่ยนไม่ได้"
+archive.fixed_signed:
+  en: This zip file is signed, and changing it would break the signature
+  zh-TW: 這個 zip 檔有簽章，更動它會讓簽章失效
+  zh-CN: 此 zip 文件有签名，更改它会使签名失效
+  de: Diese ZIP-Datei ist signiert, und eine Änderung würde die Signatur ungültig machen
+  es: Este archivo zip está firmado y modificarlo invalidaría la firma
+  pt-BR: Este arquivo zip está assinado, e alterá-lo invalidaria a assinatura
+  ja: この zip ファイルは署名されており、変更すると署名が無効になります
+  ru: "Этот ZIP-файл подписан, и его изменение сделает подпись недействительной"
+  fr: "Ce fichier zip est signé, et le modifier invaliderait la signature"
+  ko: "이 zip 파일은 서명되어 있으며 변경하면 서명이 무효가 됩니다"
+  th: "ไฟล์ zip นี้มีลายเซ็น การเปลี่ยนแปลงจะทำให้ลายเซ็นใช้ไม่ได้"
+archive.fixed_unknown:
+  en: This zip file has something in it that Arke doesn't know and could lose, so it can't be changed
+  zh-TW: 這個 zip 檔裡有 Arke 不認得、可能會遺失的內容，所以無法更動
+  zh-CN: 此 zip 文件里有 Arke 不认识、可能会丢失的内容，所以无法更改
+  de: Diese ZIP-Datei enthält etwas, das Arke nicht kennt und verlieren könnte, daher kann sie nicht geändert werden
+  es: Este archivo zip contiene algo que Arke no reconoce y que podría perderse, por lo que no se puede modificar
+  pt-BR: Este arquivo zip contém algo que o Arke não reconhece e que poderia se perder, por isso não pode ser alterado
+  ja: この zip ファイルには Arke が認識できず、失われるおそれのある内容が含まれているため、変更できません
+  ru: "В этом ZIP-файле есть данные, которые Arke не распознает и может потерять, поэтому его нельзя изменить"
+  fr: "Ce fichier zip contient quelque chose qu'Arke ne reconnaît pas et pourrait perdre, il ne peut donc pas être modifié"
+  ko: "이 zip 파일에는 Arke가 인식하지 못해 잃을 수 있는 내용이 있어 변경할 수 없습니다"
+  th: "ไฟล์ zip นี้มีบางอย่างที่ Arke ไม่รู้จักและอาจสูญหาย จึงเปลี่ยนไม่ได้"
+archive.fixed_nested:
+  en: This archive is inside another one, so it can't be changed. Items can still be copied out of it.
+  zh-TW: 這個壓縮檔在另一個壓縮檔裡，所以無法更動。裡面的項目仍然可以複製出來。
+  zh-CN: 此压缩文件在另一个压缩文件里，所以无法更改。里面的项目仍然可以复制出来。
+  de: Dieses Archiv befindet sich in einem anderen und kann daher nicht geändert werden. Elemente lassen sich weiterhin daraus kopieren.
+  es: Este archivo está dentro de otro, por lo que no se puede modificar. Aun así, puedes copiar elementos desde él.
+  pt-BR: Este arquivo está dentro de outro, por isso não pode ser alterado. Ainda é possível copiar itens dele.
+  ja: このアーカイブは別のアーカイブの中にあるため、変更できません。項目をコピーすることはできます。
+  ru: "Этот архив находится внутри другого, поэтому его нельзя изменить. Элементы из него можно копировать."
+  fr: "Cette archive se trouve dans une autre, elle ne peut donc pas être modifiée. Vous pouvez toujours en copier des éléments."
+  ko: "이 압축 파일은 다른 압축 파일 안에 있어 변경할 수 없습니다. 항목을 복사할 수는 있습니다."
+  th: "ไฟล์บีบอัดนี้อยู่ในไฟล์บีบอัดอื่น จึงเปลี่ยนไม่ได้ แต่ยังคัดลอกรายการออกมาได้"
+archive.fixed_passwords:
+  en: The files in this zip file are protected in different ways, so nothing can be added to it
+  zh-TW: 這個 zip 檔裡的檔案用了不同的保護方式，所以無法加入檔案
+  zh-CN: 此 zip 文件里的文件使用了不同的保护方式，所以无法添加文件
+  de: Die Dateien in dieser ZIP-Datei sind unterschiedlich geschützt, daher kann nichts hinzugefügt werden
+  es: Los archivos de este zip están protegidos de distintas formas, por lo que no se puede añadir nada
+  pt-BR: Os arquivos deste zip estão protegidos de formas diferentes, por isso nada pode ser adicionado
+  ja: この zip ファイル内のファイルは異なる方法で保護されているため、何も追加できません
+  ru: "Файлы в этом ZIP-файле защищены разными способами, поэтому в него ничего нельзя добавить"
+  fr: "Les fichiers de ce zip sont protégés de différentes façons, rien ne peut donc y être ajouté"
+  ko: "이 zip 파일의 파일들이 서로 다른 방식으로 보호되어 있어 아무것도 추가할 수 없습니다"
+  th: "ไฟล์ใน zip นี้ป้องกันด้วยวิธีต่างกัน จึงเพิ่มอะไรไม่ได้"
 # ─── Date keywords for dm:… (English always works; these are the localized forms, comma-separated)
 query.dm.today:
   en: today

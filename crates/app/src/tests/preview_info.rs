@@ -445,6 +445,64 @@ fn a_folder_keeps_its_details_beside_its_contents(cx: &mut TestAppContext) {
     assert_eq!(bounds(cx, "pane-info-value-0"), loading, "details stay put");
 }
 
+/// A previewed folder lists what its own listing would: dot names only while they don't count as
+/// hidden or hidden items are shown, and protected system files only with their own setting. It is
+/// listed again when the settings change.
+#[gpui::test]
+fn a_previewed_folder_hides_what_the_list_would(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\p", vec![dir("docs")]);
+    fs.insert_dir(
+        Path::new(r"C:\p").join("docs"),
+        vec![
+            file(".env", 1),
+            Entry::new("hidden.txt", EntryKind::File, 1, None, 0x2),
+            file("plain.txt", 1),
+            Entry::new("system.ini", EntryKind::File, 1, None, 0x6),
+        ],
+    );
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"C:\p");
+    wait_until(cx, &view, "load", loaded(r"C:\p"));
+    cx.simulate_resize(gpui::size(px(1200.), px(900.)));
+    let change = |cx: &mut VisualTestContext, show_hidden: bool, show_protected: bool| {
+        cx.update(|_, cx| {
+            crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+                s.update(
+                    |st| {
+                        st.preview_pane = true;
+                        st.hide_dotfiles = true;
+                        st.show_hidden = show_hidden;
+                        st.show_protected = show_protected;
+                    },
+                    cx,
+                );
+            });
+        });
+        cx.run_until_parked();
+    };
+    change(cx, false, false);
+    cx.simulate_keystrokes("down");
+    let listed = |v: &Explorer, cx: &App| -> Vec<String> {
+        let body = v.preview.read(cx).shown().map(|p| &p.body);
+        if let Some(PreviewBody::Folder { entries, .. }) = body {
+            entries.iter().map(|e| e.name.to_string()).collect()
+        } else {
+            Vec::new()
+        }
+    };
+    wait_until_app(cx, &view, "previewed", |v, cx| !listed(v, cx).is_empty());
+    assert_eq!(view.update(cx, |v, cx| listed(v, cx)), ["plain.txt"]);
+
+    change(cx, true, false);
+    wait_until_app(cx, &view, "hidden items shown", |v, cx| {
+        listed(v, cx) == [".env", "hidden.txt", "plain.txt"]
+    });
+    change(cx, true, true);
+    wait_until_app(cx, &view, "protected files shown", |v, cx| {
+        listed(v, cx) == [".env", "hidden.txt", "plain.txt", "system.ini"]
+    });
+}
+
 /// Waits until the Info list's row `label` says `want`.
 fn wait_info(cx: &mut VisualTestContext, label: &str, want: &str) {
     let deadline = Instant::now() + Duration::from_secs(20);
@@ -474,6 +532,7 @@ fn a_previewed_folder_lists_its_total_size(cx: &mut TestAppContext) {
         r"C:\p",
         vec![
             Entry::new("docs", EntryKind::Dir, 0, None, 0x10),
+            Entry::new("slow", EntryKind::Dir, 0, None, 0x10),
             Entry::new("z.txt", EntryKind::File, 7, None, 0),
         ],
     );
@@ -491,18 +550,19 @@ fn a_previewed_folder_lists_its_total_size(cx: &mut TestAppContext) {
         &sub,
         vec![Entry::new("b.bin", EntryKind::File, 1000, None, 0)],
     );
-    // Hung before the window opens: the list's own walk (on by default until it is turned off
-    // below) would otherwise have measured "docs" at once and left its size in the cache, which
-    // the pane's walk then takes without reading anything.
-    fs.hang(&sub);
-    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::new(FakeShell::default()), r"C:\p");
-    wait_until(cx, &view, "load", loaded(r"C:\p"));
-    cx.simulate_resize(gpui::size(px(1200.), px(900.)));
-    // The list's own sizes are off: this is the pane's walk alone.
-    cx.update(|_, cx| {
+    let slow = Path::new(r"C:\p").join("slow");
+    let blocked = slow.join("nested");
+    fs.insert_dir(&slow, vec![dir("nested")]);
+    fs.insert_dir(&blocked, vec![file("other.txt", 9)]);
+    fs.hang(&blocked);
+    // Disable the automatic walk before the listing can populate the cache.
+    cx.update(|cx| {
         crate::settings::SettingsStore::global(cx)
             .update(cx, |s, cx| s.update(|st| st.folder_sizes = false, cx));
     });
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::new(FakeShell::default()), r"C:\p");
+    wait_until(cx, &view, "load", loaded(r"C:\p"));
+    cx.simulate_resize(gpui::size(px(1200.), px(900.)));
     view.update(cx, |v, cx| {
         v.display.preview_pane = true;
         cx.notify();
@@ -515,21 +575,32 @@ fn a_previewed_folder_lists_its_total_size(cx: &mut TestAppContext) {
     wait_info(cx, &size, &calculate);
     cx.run_until_parked();
     assert_eq!(info_value(cx, &size).as_deref(), Some(calculate.as_str()));
-    // The walk waits inside the subfolder.
+    assert_eq!(fs.listings_of(&sub), 0);
+    click_drawn(cx, "pane-calculate-size");
+    wait_info(cx, &size, &arke_core::format::format_size(1005));
+    let reads = fs.listings_of(&sub);
+    assert!(reads > 0);
+    // Stop a separate calculation. Its completion must not be needed for the cache check.
+    cx.simulate_keystrokes("down");
+    wait_until_app(cx, &view, "second folder previewed", previewed);
+    wait_info(cx, &size, &calculate);
     click_drawn(cx, "pane-calculate-size");
     wait_info(cx, &size, &t!("props.calculating"));
+    wait_until(cx, &view, "nested walk started", |_| {
+        fs.listings_of(&blocked) > 0
+    });
     // Another item is selected: its own size shows, and the walk for the folder is dropped.
     cx.simulate_keystrokes("down");
     wait_info(cx, &size, &arke_core::format::format_size(7));
-    fs.release(&sub);
+    fs.release(&blocked);
     cx.run_until_parked();
     assert_eq!(
         info_value(cx, &size).as_deref(),
         Some(arke_core::format::format_size(7).as_str()),
         "the folder's late result doesn't land on the file"
     );
-    // Back on the folder: worked out meanwhile (the list's walk, started before its sizes were
-    // turned off, went on once released), so it shows without asking.
-    cx.simulate_keystrokes("up");
+    // The completed request is cached even though the second one was cancelled.
+    cx.simulate_keystrokes("up up");
     wait_info(cx, &size, &arke_core::format::format_size(1005));
+    assert_eq!(fs.listings_of(&sub), reads);
 }

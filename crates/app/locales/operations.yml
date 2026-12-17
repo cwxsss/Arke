@@ -1,8 +1,8 @@
 _version: 2
 # UI text: file operations (copy, move, delete, the Recycle Bin, archives, conflicts, failures,
 # notices, the Shelf, drives). The UI text is split by topic over the files of this folder;
-# rust-i18n reads them all. To add a language, add a line under each key in every file
-# (e.g. ja: ...) and map it in arke_platform::locale::locale_for.
+# rust-i18n reads them all. To add a language, run `cargo xtask i18n add <code>`
+# (CONTRIBUTING.md): it adds the language to crates/lang and writes the texts to translate.
 # %{name} is substituted; %USERPROFILE% (no braces) is left as is.
 
 drive.local:
@@ -354,6 +354,19 @@ error.shortcut_no_target:
   fr: "Ce raccourci ne pointe pas vers un fichier ou un dossier"
   ko: "이 바로 가기는 파일이나 폴더를 가리키지 않습니다"
   th: "ทางลัดนี้ไม่ได้ชี้ไปยังไฟล์หรือโฟลเดอร์"
+# Files dragged onto a shortcut whose folder was moved or deleted (#1786).
+error.shortcut_folder_gone:
+  en: The folder this shortcut leads to is gone
+  zh-TW: "這個捷徑指向的資料夾已經不在了"
+  zh-CN: 此快捷方式指向的文件夹已不存在
+  de: Der Ordner, auf den diese Verknüpfung verweist, ist nicht mehr vorhanden
+  es: La carpeta a la que lleva este acceso directo ya no existe
+  pt-BR: A pasta para a qual este atalho aponta não existe mais
+  ja: このショートカットが指すフォルダーはもうありません
+  ru: "Папки, на которую указывает этот ярлык, больше нет"
+  fr: "Le dossier vers lequel pointe ce raccourci n'existe plus"
+  ko: "이 바로 가기가 가리키는 폴더가 더 이상 없습니다"
+  th: "โฟลเดอร์ที่ทางลัดนี้ชี้ไปไม่มีอยู่แล้ว"
 error.cloud_pin_failed:
   en: "Couldn't change how these files are kept: %{error}"
   zh-TW: 無法變更這些檔案的保留方式：%{error}
@@ -414,6 +427,18 @@ archive_password.wrong:
   fr: "Le mot de passe est incorrect. Réessayez."
   ko: "암호가 올바르지 않습니다. 다시 시도하세요."
   th: "รหัสผ่านไม่ถูกต้อง ลองอีกครั้ง"
+archive.opened_copy:
+  en: This is a copy. Changes to it aren't saved in the archive.
+  zh-TW: 開啟的是副本，對它的變更不會存回壓縮檔。
+  zh-CN: 打开的是副本，对它的更改不会保存到压缩文件中。
+  de: Dies ist eine Kopie. Änderungen daran werden nicht im Archiv gespeichert.
+  es: Esto es una copia. Los cambios no se guardan en el archivo comprimido.
+  pt-BR: Esta é uma cópia. As alterações não são salvas no arquivo compactado.
+  ja: 開いたのはコピーです。変更は圧縮ファイルに保存されません。
+  ru: "Открыта копия. Изменения в ней не сохраняются в архиве."
+  fr: "Ceci est une copie. Les modifications ne sont pas enregistrées dans l'archive."
+  ko: "복사본이 열렸습니다. 변경한 내용은 압축 파일에 저장되지 않습니다."
+  th: "ไฟล์ที่เปิดเป็นสำเนา การเปลี่ยนแปลงจะไม่ถูกบันทึกลงในไฟล์บีบอัด"
 error.not_on_remote:
   en: Not available for items on a server
   zh-TW: 伺服器上的項目無法使用這項功能
@@ -932,17 +957,17 @@ fail.hint_close:
   ko: "해당 프로그램에서 닫은 다음 다시 시도하세요."
   th: "ปิดที่นั่นก่อน แล้วลองอีกครั้ง"
 fail.hint_permanent:
-  en: "Shift+Delete deletes it permanently."
-  zh-TW: "按 Shift+Delete 可永久刪除。"
-  zh-CN: "按 Shift+Delete 可永久删除。"
-  de: Mit Umschalt+Entf wird es endgültig gelöscht.
-  es: Mayús+Supr lo elimina permanentemente.
-  pt-BR: Shift+Delete exclui permanentemente.
-  ja: Shift+Delete で完全に削除できます。
-  ru: "Shift+Delete удаляет окончательно."
-  fr: "Shift+Suppr le supprime définitivement."
-  ko: "Shift+Delete를 누르면 영구적으로 삭제됩니다."
-  th: "กด Shift+Delete เพื่อลบถาวร"
+  en: "To delete it permanently, use “%{action}”."
+  zh-TW: "要永久刪除，請用「%{action}」。"
+  zh-CN: "要永久删除，请用“%{action}”。"
+  de: Zum endgültigen Löschen „%{action}“ verwenden.
+  es: "Para eliminarlo permanentemente, use «%{action}»."
+  pt-BR: "Para excluir permanentemente, use “%{action}”."
+  ja: "完全に削除するには「%{action}」を使います。"
+  ru: "Чтобы удалить окончательно, используйте «%{action}»."
+  fr: "Pour le supprimer définitivement, utilisez « %{action} »."
+  ko: "영구적으로 삭제하려면 “%{action}”을(를) 사용하세요."
+  th: "หากต้องการลบถาวร ให้ใช้ “%{action}”"
 confirm.gap:
   en: " "
   zh-TW: ""
@@ -1003,6 +1028,78 @@ confirm.too_big_many:
   fr: "%{count} éléments sont trop volumineux pour la Corbeille ; ils ne peuvent être supprimés que définitivement. Cette action est irréversible."
   ko: "항목 %{count}개가 휴지통에 넣기에는 너무 커서 영구적으로만 삭제할 수 있습니다. 이 작업은 되돌릴 수 없습니다."
   th: "%{count} รายการใหญ่เกินกว่าจะใส่ในถังรีไซเคิล จึงลบได้แบบถาวรเท่านั้น ไม่สามารถเลิกทำได้"
+confirm.bin_some_title:
+  en: "Some items don't fit in the Recycle Bin"
+  zh-TW: "有些項目放不進資源回收筒"
+  zh-CN: "有些项目放不进回收站"
+  de: "Einige Elemente passen nicht in den Papierkorb"
+  es: "Algunos elementos no caben en la Papelera de reciclaje"
+  pt-BR: "Alguns itens não cabem na Lixeira"
+  ja: "一部の項目がごみ箱に入りません"
+  ru: "Некоторые элементы не помещаются в корзину"
+  fr: "Certains éléments ne tiennent pas dans la Corbeille"
+  ko: "일부 항목이 휴지통에 들어가지 않습니다"
+  th: "บางรายการใส่ในถังรีไซเคิลไม่ได้"
+confirm.bin_some_one:
+  en: "1 of the %{total} items doesn't fit, so it can only be deleted permanently. This can't be undone."
+  zh-TW: "%{total} 個項目中有 %{count} 個放不下，只能永久刪除，無法復原。"
+  zh-CN: "%{total} 个项目中有 %{count} 个放不下，只能永久删除，无法恢复。"
+  de: "1 von %{total} Elementen passt nicht hinein und kann nur endgültig gelöscht werden. Dies kann nicht rückgängig gemacht werden."
+  es: "1 de los %{total} elementos no cabe, por lo que solo se puede eliminar permanentemente. Esta acción no se puede deshacer."
+  pt-BR: "1 dos %{total} itens não cabe, então só pode ser excluído permanentemente. Isso não pode ser desfeito."
+  ja: "%{total} 個の項目のうち %{count} 個は入らないため、完全に削除するしかありません。この操作は元に戻せません。"
+  ru: "Не помещается 1 элемент из %{total}, поэтому его можно только удалить окончательно. Это нельзя отменить."
+  fr: "1 des %{total} éléments ne tient pas ; il ne peut être supprimé que définitivement. Cette action est irréversible."
+  ko: "항목 %{total}개 중 %{count}개가 들어가지 않아 영구적으로만 삭제할 수 있습니다. 이 작업은 되돌릴 수 없습니다."
+  th: "%{count} จาก %{total} รายการใส่ไม่ได้ จึงลบได้แบบถาวรเท่านั้น ไม่สามารถเลิกทำได้"
+confirm.bin_some_other:
+  en: "%{count} of the %{total} items don't fit, so they can only be deleted permanently. This can't be undone."
+  zh-TW: "%{total} 個項目中有 %{count} 個放不下，只能永久刪除，無法復原。"
+  zh-CN: "%{total} 个项目中有 %{count} 个放不下，只能永久删除，无法恢复。"
+  de: "%{count} von %{total} Elementen passen nicht hinein und können nur endgültig gelöscht werden. Dies kann nicht rückgängig gemacht werden."
+  es: "%{count} de los %{total} elementos no caben, por lo que solo se pueden eliminar permanentemente. Esta acción no se puede deshacer."
+  pt-BR: "%{count} dos %{total} itens não cabem, então só podem ser excluídos permanentemente. Isso não pode ser desfeito."
+  ja: "%{total} 個の項目のうち %{count} 個は入らないため、完全に削除するしかありません。この操作は元に戻せません。"
+  ru: "Не помещаются элементы (%{count} из %{total}), поэтому их можно только удалить окончательно. Это нельзя отменить."
+  fr: "%{count} des %{total} éléments ne tiennent pas ; ils ne peuvent être supprimés que définitivement. Cette action est irréversible."
+  ko: "항목 %{total}개 중 %{count}개가 들어가지 않아 영구적으로만 삭제할 수 있습니다. 이 작업은 되돌릴 수 없습니다."
+  th: "%{count} จาก %{total} รายการใส่ไม่ได้ จึงลบได้แบบถาวรเท่านั้น ไม่สามารถเลิกทำได้"
+confirm.bin_none:
+  en: "None of the %{count} items fit in the Recycle Bin, so they can only be deleted permanently. This can't be undone."
+  zh-TW: "%{count} 個項目都放不進資源回收筒，只能永久刪除，無法復原。"
+  zh-CN: "%{count} 个项目都放不进回收站，只能永久删除，无法恢复。"
+  de: "Keines der %{count} Elemente passt in den Papierkorb. Sie können nur endgültig gelöscht werden. Dies kann nicht rückgängig gemacht werden."
+  es: "Ninguno de los %{count} elementos cabe en la Papelera de reciclaje, por lo que solo se pueden eliminar permanentemente. Esta acción no se puede deshacer."
+  pt-BR: "Nenhum dos %{count} itens cabe na Lixeira, então só podem ser excluídos permanentemente. Isso não pode ser desfeito."
+  ja: "%{count} 個の項目はどれもごみ箱に入らないため、完全に削除するしかありません。この操作は元に戻せません。"
+  ru: "Ни один из элементов (%{count}) не помещается в корзину, поэтому их можно только удалить окончательно. Это нельзя отменить."
+  fr: "Aucun des %{count} éléments ne tient dans la Corbeille ; ils ne peuvent être supprimés que définitivement. Cette action est irréversible."
+  ko: "항목 %{count}개가 모두 휴지통에 들어가지 않아 영구적으로만 삭제할 수 있습니다. 이 작업은 되돌릴 수 없습니다."
+  th: "ทั้ง %{count} รายการใส่ในถังรีไซเคิลไม่ได้ จึงลบได้แบบถาวรเท่านั้น ไม่สามารถเลิกทำได้"
+confirm.bin_fitting:
+  en: "Delete only what fits"
+  zh-TW: "只刪放得下的"
+  zh-CN: "只删放得下的"
+  de: "Nur Passendes löschen"
+  es: "Eliminar solo lo que cabe"
+  pt-BR: "Excluir só o que cabe"
+  ja: "入るものだけ削除"
+  ru: "Удалить только то, что помещается"
+  fr: "Supprimer seulement ce qui tient"
+  ko: "들어가는 항목만 삭제"
+  th: "ลบเฉพาะที่ใส่ได้"
+confirm.bin_all:
+  en: "Delete all"
+  zh-TW: "全部刪除"
+  zh-CN: "全部删除"
+  de: "Alle löschen"
+  es: "Eliminar todo"
+  pt-BR: "Excluir tudo"
+  ja: "すべて削除"
+  ru: "Удалить все"
+  fr: "Tout supprimer"
+  ko: "모두 삭제"
+  th: "ลบทั้งหมด"
 confirm.lossy_title:
   en: "Some properties can't be kept"
   zh-TW: "部分屬性無法保留"
@@ -1665,6 +1762,32 @@ undo.unsupported:
   fr: "L'annulation n'est pas disponible ici"
   ko: "여기에서는 실행 취소를 사용할 수 없습니다"
   th: "ไม่สามารถเลิกทำได้ที่นี่"
+# Ctrl+Z after something that can't be undone (an extraction among other files, an item restored
+# over another): nothing older is undone in its place.
+undo.blocked:
+  en: "The last operation can't be undone, so nothing was undone"
+  zh-TW: "上一個操作無法復原，所以沒有復原任何操作"
+  zh-CN: "上一个操作无法撤销，因此没有撤销任何操作"
+  de: "Der letzte Vorgang kann nicht rückgängig gemacht werden, daher wurde nichts geändert"
+  es: "La última operación no se puede deshacer, así que no se deshizo nada"
+  pt-BR: "A última operação não pode ser desfeita, então nada foi desfeito"
+  ja: "最後の操作は元に戻せないため、何も元に戻していません"
+  ru: "Последнюю операцию нельзя отменить, поэтому ничего не отменено"
+  fr: "La dernière opération ne peut pas être annulée, rien n'a donc été annulé"
+  ko: "마지막 작업은 실행 취소할 수 없어 아무것도 실행 취소하지 않았습니다"
+  th: "เลิกทำการดำเนินการล่าสุดไม่ได้ จึงไม่ได้เลิกทำสิ่งใด"
+undo.extract_changed:
+  en: "%{name} has changed since it was extracted, so it was left alone"
+  zh-TW: "「%{name}」在解壓縮之後有變動，所以保持原樣"
+  zh-CN: "“%{name}”在解压之后有变动，因此保持原样"
+  de: "%{name} wurde seit dem Extrahieren geändert und daher nicht angetastet"
+  es: "%{name} ha cambiado desde que se extrajo, así que se dejó como está"
+  pt-BR: "%{name} mudou desde que foi extraído, então foi deixado como está"
+  ja: "%{name} は展開後に変更されたため、そのままにしました"
+  ru: "%{name}: содержимое изменилось после извлечения, поэтому оставлено как есть"
+  fr: "%{name} a changé depuis son extraction et a donc été laissé tel quel"
+  ko: "%{name}이(가) 압축을 푼 뒤 변경되어 그대로 두었습니다"
+  th: "%{name} มีการเปลี่ยนแปลงหลังจากแตกไฟล์ จึงปล่อยไว้ตามเดิม"
 op.undo:
   en: Undo
   zh-TW: 復原
@@ -2037,20 +2160,45 @@ error.drive_locked:
   fr: "Ce lecteur est verrouillé par BitLocker. Déverrouillez-le pour voir son contenu."
   ko: "이 드라이브는 BitLocker로 잠겨 있습니다. 잠금을 해제하면 내용을 볼 수 있습니다."
   th: "ไดรฟ์นี้ถูกล็อกด้วย BitLocker ปลดล็อกเพื่อดูสิ่งที่อยู่ในไดรฟ์"
+# A drive Windows can't read, with the reason on its page (#1516).
+error.drive_unformatted:
+  en: "Windows can't read this drive: it isn't formatted, or its file system is one Windows doesn't know. Formatting it makes it usable, and erases everything on it."
+  zh-TW: Windows 讀不到這個磁碟機：它還沒格式化，或檔案系統是 Windows 不認得的。格式化後就能使用，但會清除上面所有資料。
+  zh-CN: Windows 无法读取此驱动器：它尚未格式化，或文件系统是 Windows 不认识的。格式化后即可使用，但会清除其上的所有数据。
+  de: "Windows kann dieses Laufwerk nicht lesen: Es ist nicht formatiert, oder sein Dateisystem ist Windows unbekannt. Durch Formatieren wird es nutzbar, dabei wird alles darauf gelöscht."
+  es: "Windows no puede leer esta unidad: no está formateada o su sistema de archivos no es uno que Windows conozca. Al formatearla se puede usar, pero se borra todo su contenido."
+  pt-BR: "O Windows não consegue ler esta unidade: ela não está formatada ou seu sistema de arquivos é desconhecido para o Windows. Formatá-la a torna utilizável, mas apaga tudo o que há nela."
+  ja: "Windows はこのドライブを読み取れません。フォーマットされていないか、Windows が認識できないファイルシステムです。フォーマットすると使えるようになりますが、中身はすべて消去されます。"
+  ru: "Windows не может прочитать этот диск: он не отформатирован или его файловая система неизвестна Windows. После форматирования диск станет пригодным, но все данные на нём будут стёрты."
+  fr: "Windows ne peut pas lire ce lecteur : il n'est pas formaté, ou son système de fichiers est inconnu de Windows. Le formater le rend utilisable, mais efface tout ce qu'il contient."
+  ko: "Windows에서 이 드라이브를 읽을 수 없습니다. 포맷되지 않았거나 Windows가 모르는 파일 시스템입니다. 포맷하면 사용할 수 있지만 안에 있는 모든 내용이 지워집니다."
+  th: "Windows อ่านไดรฟ์นี้ไม่ได้ เพราะยังไม่ได้ฟอร์แมต หรือระบบไฟล์ที่ Windows ไม่รู้จัก การฟอร์แมตจะทำให้ใช้งานได้ แต่จะลบทุกอย่างในไดรฟ์"
+error.drive_unreadable:
+  en: "Windows can't read this drive. It may be damaged, or not connected well. (%{error})"
+  zh-TW: Windows 讀不到這個磁碟機。它可能已損壞，或沒有接好。(%{error})
+  zh-CN: Windows 无法读取此驱动器。它可能已损坏，或没有连接好。(%{error})
+  de: "Windows kann dieses Laufwerk nicht lesen. Es ist möglicherweise beschädigt oder nicht richtig angeschlossen. (%{error})"
+  es: "Windows no puede leer esta unidad. Puede estar dañada o mal conectada. (%{error})"
+  pt-BR: "O Windows não consegue ler esta unidade. Ela pode estar danificada ou mal conectada. (%{error})"
+  ja: "Windows はこのドライブを読み取れません。破損しているか、正しく接続されていない可能性があります。(%{error})"
+  ru: "Windows не может прочитать этот диск. Возможно, он повреждён или плохо подключён. (%{error})"
+  fr: "Windows ne peut pas lire ce lecteur. Il est peut-être endommagé ou mal connecté. (%{error})"
+  ko: "Windows에서 이 드라이브를 읽을 수 없습니다. 손상되었거나 제대로 연결되지 않았을 수 있습니다. (%{error})"
+  th: "Windows อ่านไดรฟ์นี้ไม่ได้ ไดรฟ์อาจเสียหายหรือเชื่อมต่อไม่แน่น (%{error})"
 # A folder Windows keeps for itself, whose permissions refuse the user (System Volume
 # Information, WindowsApps, the Windows folder...): no access is offered (#1085).
 error.folder_protected:
-  en: "Windows doesn't allow opening this folder. File Explorer can't open it either."
-  zh-TW: "Windows 不允許開啟這個資料夾，檔案總管也無法開啟。"
-  zh-CN: "Windows 不允许打开此文件夹，文件资源管理器也无法打开。"
-  de: "Windows lässt das Öffnen dieses Ordners nicht zu. Auch der Datei-Explorer kann ihn nicht öffnen."
-  es: "Windows no permite abrir esta carpeta. El Explorador de archivos tampoco puede abrirla."
-  pt-BR: "O Windows não permite abrir esta pasta. O Explorador de Arquivos também não consegue abri-la."
-  ja: "Windows はこのフォルダーを開くことを許可していません。エクスプローラーでも開けません。"
-  ru: "Windows не позволяет открыть эту папку. Проводник тоже не может её открыть."
-  fr: "Windows ne permet pas d'ouvrir ce dossier. L'Explorateur de fichiers ne peut pas l'ouvrir non plus."
-  ko: "Windows에서 이 폴더를 열 수 없게 되어 있습니다. 파일 탐색기에서도 열 수 없습니다."
-  th: "Windows ไม่อนุญาตให้เปิดโฟลเดอร์นี้ และ File Explorer ก็เปิดไม่ได้เช่นกัน"
+  en: "This folder is one of Windows' own, and your account has no permission to open it."
+  zh-TW: "這是 Windows 自己的資料夾，你的帳號沒有權限開啟。"
+  zh-CN: "这是 Windows 自己的文件夹，你的帐户没有权限打开。"
+  de: "Dieser Ordner gehört zu Windows, und Ihr Konto hat keine Berechtigung, ihn zu öffnen."
+  es: "Esta carpeta es propia de Windows y tu cuenta no tiene permiso para abrirla."
+  pt-BR: "Esta pasta é do próprio Windows, e sua conta não tem permissão para abri-la."
+  ja: "これは Windows 自身のフォルダーで、お使いのアカウントには開くアクセス許可がありません。"
+  ru: "Это собственная папка Windows, и у вашей учётной записи нет разрешения её открыть."
+  fr: "Ce dossier appartient à Windows, et votre compte n'a pas l'autorisation de l'ouvrir."
+  ko: "Windows 자체 폴더이며, 사용 중인 계정에는 이 폴더를 열 권한이 없습니다."
+  th: "โฟลเดอร์นี้เป็นของ Windows เอง และบัญชีของคุณไม่มีสิทธิ์เปิด"
 # "Get access permanently" failed for another reason than a "no" at the prompt (#1085).
 error.get_access_failed:
   en: "Couldn't get access to %{name}: %{error}"
@@ -2089,17 +2237,17 @@ recycle.title:
   ko: "휴지통"
   th: "ถังรีไซเคิล"
 recycle.search_placeholder:
-  en: "Search Recycle Bin (Ctrl+F)"
-  zh-TW: "搜尋資源回收筒（Ctrl+F）"
-  zh-CN: "搜索回收站（Ctrl+F）"
-  de: "Papierkorb durchsuchen (Strg+F)"
-  es: "Buscar en la Papelera de reciclaje (Ctrl+F)"
-  pt-BR: "Pesquisar na Lixeira (Ctrl+F)"
-  ja: "ごみ箱を検索 (Ctrl+F)"
-  ru: "Поиск в корзине (Ctrl+F)"
-  fr: "Rechercher dans la Corbeille (Ctrl+F)"
-  ko: "휴지통 검색 (Ctrl+F)"
-  th: "ค้นหาในถังรีไซเคิล (Ctrl+F)"
+  en: "Search Recycle Bin"
+  zh-TW: "搜尋資源回收筒"
+  zh-CN: "搜索回收站"
+  de: "Papierkorb durchsuchen"
+  es: "Buscar en la Papelera de reciclaje"
+  pt-BR: "Pesquisar na Lixeira"
+  ja: "ごみ箱を検索"
+  ru: "Поиск в корзине"
+  fr: "Rechercher dans la Corbeille"
+  ko: "휴지통 검색"
+  th: "ค้นหาในถังรีไซเคิล"
 recycle.loading:
   en: "Loading…"
   zh-TW: "載入中…"
@@ -3207,17 +3355,29 @@ shelf.title:
   ko: "임시 보관함"
   th: "ชั้นวาง"
 shelf.tip:
-  en: "Collect files from different folders here, then copy or move them together. Drop files here or press Ctrl+Shift+A."
-  zh-TW: "把不同資料夾的檔案先收集到這裡，再一起複製或移動。把檔案拖到這裡，或按 Ctrl+Shift+A。"
-  zh-CN: "把不同文件夹的文件先收集到这里，再一起复制或移动。把文件拖到这里，或按 Ctrl+Shift+A。"
-  de: Sammeln Sie hier Dateien aus verschiedenen Ordnern und kopieren oder verschieben Sie sie gemeinsam. Dateien hierher ziehen oder Strg+Umschalt+A drücken.
-  es: Reúna aquí archivos de distintas carpetas y cópielos o muévalos juntos. Suelte archivos aquí o presione Ctrl+Shift+A.
-  pt-BR: Reúna aqui arquivos de pastas diferentes e depois copie ou mova todos juntos. Solte arquivos aqui ou pressione Ctrl+Shift+A.
-  ja: 別々のフォルダーのファイルをここに集めて、まとめてコピーや移動ができます。ここにファイルをドロップするか、Ctrl+Shift+A を押してください。
-  ru: "Собирайте здесь файлы из разных папок, а затем копируйте или перемещайте их вместе. Перетащите файлы сюда или нажмите Ctrl+Shift+A."
-  fr: "Rassemblez ici des fichiers de différents dossiers, puis copiez-les ou déplacez-les ensemble. Déposez des fichiers ici ou appuyez sur Ctrl+Shift+A."
-  ko: "서로 다른 폴더의 파일을 여기에 모아 한꺼번에 복사하거나 이동할 수 있습니다. 여기에 파일을 놓거나 Ctrl+Shift+A를 누르세요."
-  th: "รวบรวมไฟล์จากโฟลเดอร์ต่างๆ ไว้ที่นี่ แล้วคัดลอกหรือย้ายพร้อมกัน ลากไฟล์มาวางที่นี่หรือกด Ctrl+Shift+A"
+  en: "Collect files from different folders here, then copy or move them together. Drop files here"
+  zh-TW: "把不同資料夾的檔案先收集到這裡，再一起複製或移動。把檔案拖到這裡"
+  zh-CN: "把不同文件夹的文件先收集到这里，再一起复制或移动。把文件拖到这里"
+  de: Sammeln Sie hier Dateien aus verschiedenen Ordnern und kopieren oder verschieben Sie sie gemeinsam. Dateien hierher ziehen
+  es: Reúna aquí archivos de distintas carpetas y cópielos o muévalos juntos. Suelte archivos aquí
+  pt-BR: Reúna aqui arquivos de pastas diferentes e depois copie ou mova todos juntos. Solte arquivos aqui
+  ja: 別々のフォルダーのファイルをここに集めて、まとめてコピーや移動ができます。ここにファイルをドロップしてください
+  ru: "Собирайте здесь файлы из разных папок, а затем копируйте или перемещайте их вместе. Перетащите файлы сюда"
+  fr: "Rassemblez ici des fichiers de différents dossiers, puis copiez-les ou déplacez-les ensemble. Déposez des fichiers ici"
+  ko: "서로 다른 폴더의 파일을 여기에 모아 한꺼번에 복사하거나 이동할 수 있습니다. 여기에 파일을 놓으세요"
+  th: "รวบรวมไฟล์จากโฟลเดอร์ต่างๆ ไว้ที่นี่ แล้วคัดลอกหรือย้ายพร้อมกัน ลากไฟล์มาวางที่นี่"
+shelf.tip_key:
+  en: "Or press %{shortcut}."
+  zh-TW: "或按 %{shortcut}。"
+  zh-CN: "或按 %{shortcut}。"
+  de: "Oder %{shortcut} drücken."
+  es: "O presione %{shortcut}."
+  pt-BR: "Ou pressione %{shortcut}."
+  ja: "または %{shortcut} を押してください。"
+  ru: "Или нажмите %{shortcut}."
+  fr: "Ou appuyez sur %{shortcut}."
+  ko: "또는 %{shortcut} 키를 누르세요."
+  th: " หรือกด %{shortcut}"
 shelf.empty:
   en: "Drop files here"
   zh-TW: "把檔案拖到這裡"

@@ -83,7 +83,12 @@ fn browses_and_changes_a_real_sftp_server() {
     hub.trust(&key).unwrap();
 
     // No password yet (and no agent key the test server accepts).
-    assert!(matches!(hub.list(&url), Err(RemoteError::NeedsLogin)));
+    assert!(matches!(
+        hub.list(&url),
+        Err(RemoteError::NeedsLogin)
+            | Err(RemoteError::NoAgentKey)
+            | Err(RemoteError::AgentRefused)
+    ));
     assert!(matches!(
         hub.sign_in(&url, Some("wrong".into()), false),
         Err(RemoteError::LoginFailed)

@@ -167,19 +167,21 @@ fn setting_close_gestures(cx: &mut VisualTestContext, double: bool, right: bool)
 }
 
 fn double_click(cx: &mut VisualTestContext, at: Point<Pixels>) {
-    cx.simulate_event(MouseDownEvent {
-        button: MouseButton::Left,
-        position: at,
-        modifiers: Modifiers::none(),
-        click_count: 2,
-        first_mouse: false,
-    });
-    cx.simulate_event(MouseUpEvent {
-        button: MouseButton::Left,
-        position: at,
-        modifiers: Modifiers::none(),
-        click_count: 2,
-    });
+    for click_count in [1, 2] {
+        cx.simulate_event(MouseDownEvent {
+            button: MouseButton::Left,
+            position: at,
+            modifiers: Modifiers::none(),
+            click_count,
+            first_mouse: false,
+        });
+        cx.simulate_event(MouseUpEvent {
+            button: MouseButton::Left,
+            position: at,
+            modifiers: Modifiers::none(),
+            click_count,
+        });
+    }
     settle(cx);
 }
 
@@ -491,7 +493,6 @@ fn a_pinned_tab_on_top_shows_its_whole_title_while_there_is_room(cx: &mut TestAp
         "and no more than it needs: {title:?} for {wanted:?}"
     );
 }
-
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_pinned_title_in_the_three_row_layout_uses_its_measured_width(cx: &mut TestAppContext) {

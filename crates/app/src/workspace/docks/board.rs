@@ -16,7 +16,7 @@ impl Board {
         let mut at = at;
         for (path, dir) in items {
             if !path.is_absolute()
-                || arke_core::remote::is_remote(&path)
+                || arke_core::site::off_disk(&path)
                 || !seen.insert(folder_key(&path))
             {
                 continue;
