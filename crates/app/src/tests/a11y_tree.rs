@@ -1528,23 +1528,34 @@ fn win_e_is_independent_of_default_file_manager(cx: &mut TestAppContext) {
     let win_e_new_window = |cx: &mut VisualTestContext| {
         settings_category(cx, &t!("settings.page_integration"));
         cx.run_until_parked();
-        named_as(&tree(cx), "Switch", &t!("settings.win_e_new_window"))["aria"]["toggled"].clone()
+        named_as(&tree(cx), "ComboBox", &t!("settings.win_e_mode"))["aria"]["value"].clone()
     };
     assert_eq!(win_e(cx), Value::String("True".into()));
-    assert_eq!(win_e_new_window(cx), Value::String("True".into()));
+    assert_eq!(
+        win_e_new_window(cx),
+        Value::String(t!("settings.win_e_new_window").into_owned())
+    );
     let general = t!("settings.page_general").into_owned();
     assert!(press(cx, &general, "keep-running"), "said before it's off");
     let s = settings(cx);
     assert!(!s.keep_running && !s.open_folders_in_arke);
     assert_eq!(win_e(cx), Value::String("False".into()));
-    assert_eq!(win_e_new_window(cx), Value::String("True".into()));
+    assert_eq!(
+        win_e_new_window(cx),
+        Value::String(t!("settings.win_e_new_window").into_owned())
+    );
     press(cx, &t!("settings.page_integration"), "win-e");
     let s = settings(cx);
     assert!(s.keep_running && !s.open_folders_in_arke && s.win_e_opens_arke);
     assert_eq!(win_e(cx), Value::String("True".into()));
     let integration = t!("settings.page_integration");
     press(cx, &integration, "win-e-new-window");
+    cx.simulate_keystrokes("up enter");
     assert!(!settings(cx).win_e_new_window);
+    assert_eq!(
+        win_e_new_window(cx),
+        Value::String(t!("settings.win_e_active_window").into_owned())
+    );
     press(cx, &integration, "takeover");
     let s = settings(cx);
     assert!(s.open_folders_in_arke && s.win_e_opens_arke);

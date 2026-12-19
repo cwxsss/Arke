@@ -1433,7 +1433,7 @@ pub(super) static ROWS: &[Row] = &[
     Row::new(
         (P::Integration, G::WindowsShell, 24),
         "win-e-new-window",
-        "settings.win_e_new_window",
+        "settings.win_e_mode",
         startup::win_e_new_window,
     )
     .sub()

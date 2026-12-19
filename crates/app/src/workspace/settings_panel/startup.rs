@@ -227,13 +227,22 @@ pub(super) fn win_e_new_window(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> 
     unless_portable(needs(
         p.s.win_e_opens_arke,
         sub_row_with(
-            t!("settings.win_e_new_window"),
-            Some(t!("settings.win_e_new_window_desc")),
-            switch("win-e-new-window", p.s.win_e_new_window, |st| {
-                if st.win_e_opens_arke {
-                    st.win_e_new_window = !st.win_e_new_window;
-                }
-            }),
+            t!("settings.win_e_mode"),
+            Some(t!("settings.win_e_mode_desc")),
+            choice(
+                "win-e-new-window",
+                &[
+                    (false, t!("settings.win_e_active_window")),
+                    (true, t!("settings.win_e_new_window")),
+                ],
+                p.s.win_e_new_window,
+                |st, new_window| {
+                    if st.win_e_opens_arke {
+                        st.win_e_new_window = new_window;
+                    }
+                },
+                p.ui,
+            ),
         ),
     ))
 }

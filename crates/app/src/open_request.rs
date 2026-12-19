@@ -407,7 +407,7 @@ fn open_target_in(
     shown.is_ok().then_some(window)
 }
 
-/// The window a folder from another program, Win+E or Arke started again open in as a tab: the
+/// The window a folder from another program or Arke started again opens in as a tab: the
 /// one used last, else the newest. `None` (open a window) when no window is open or single window
 /// mode is off.
 fn tab_host(cx: &mut App) -> Option<gpui::WindowHandle<Workspace>> {
@@ -441,7 +441,16 @@ fn show_in_tab(
 
 /// An ordinary launch can reuse an existing tab at the start location.
 pub(crate) fn open_fresh(cx: &mut App, services: &Services, received: Instant) -> bool {
-    open_start(cx, services, received, false)
+    if let Some(host) = tab_host(cx) {
+        let target = {
+            let s = &settings::SettingsStore::global(cx).read(cx).settings;
+            fresh_tab(s.start_location, s.recent.first().cloned(), home_folder())
+        };
+        if show_in_tab(cx, host, target, Vec::new(), None) {
+            return true;
+        }
+    }
+    open_in_front(cx, services, None, None, received, received)
 }
 
 /// Both the global key and the shell's --home command follow the same window policy.
@@ -453,32 +462,18 @@ pub(crate) fn open_win_e(cx: &mut App, services: &Services, received: Instant) -
         settings.win_e_new_window,
         settings.single_window
     );
-    if settings.win_e_opens_arke && settings.win_e_new_window {
-        return open_in_front(cx, services, None, None, received, received);
+    if !settings.win_e_opens_arke {
+        return open_fresh(cx, services, received);
     }
-    open_start(cx, services, received, settings.win_e_opens_arke)
-}
-
-fn open_start(cx: &mut App, services: &Services, received: Instant, new_tab: bool) -> bool {
-    if let Some(host) = tab_host(cx) {
-        let target = {
-            let s = &settings::SettingsStore::global(cx).read(cx).settings;
-            fresh_tab(s.start_location, s.recent.first().cloned(), home_folder())
-        };
-        if new_tab {
-            if host
-                .update(cx, |workspace, window, cx| {
-                    workspace.open_start_tab(target, window, cx);
-                    bring_to_front(window, None);
-                })
-                .is_ok()
-            {
-                cx.activate(true);
-                return true;
-            }
-        } else if show_in_tab(cx, host, target, Vec::new(), None) {
-            return true;
-        }
+    // Reusing a window must not navigate it, switch tabs or start another session.
+    if !settings.win_e_new_window
+        && let Some(host) = last_window(cx)
+        && host
+            .update(cx, |_, window, _| bring_to_front(window, None))
+            .is_ok()
+    {
+        cx.activate(true);
+        return true;
     }
     open_in_front(cx, services, None, None, received, received)
 }
@@ -772,7 +767,7 @@ mod tests {
         );
     }
 
-    /// Win+E or Arke started again with a window open: the tab goes where "New windows open to"
+    /// Arke started again with a window open: the tab goes where "New windows open to"
     /// says, Home when that is the last tabs (they are open already).
     #[test]
     fn a_tab_with_no_folder_follows_the_startup_setting() {

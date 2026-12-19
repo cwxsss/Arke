@@ -48,8 +48,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - A Home page with your favorites, recent files, drives and network locations, each with its own
   right-click menu (drives get eject, Format, Disk Cleanup and Properties).
 - Spring-loaded folders, and a shelf for collecting files from different folders.
-- One window by default: folders from other apps, Win+E and starting Arke again add a tab to the
-  window you used last. Turn off "Single window" in Settings for a window each.
+- By default, folders from other apps and ordinary launches use the last window. Turn off "Single
+  window" for a window each. Win+E can bring the last window forward without changing tabs or
+  always open a new window.
 - With "New windows open to: Last tabs", the windows open when you quit Arke (or Windows shuts
   down) come back with their tabs. A window you close while others stay open isn't kept.
 - The › before the drive in the path bar jumps to Home, Documents, any drive or a network share you

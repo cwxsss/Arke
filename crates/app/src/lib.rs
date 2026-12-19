@@ -14,7 +14,7 @@
 //!   arke --quit                 quit the resident process
 //!   arke --api <json>           an integration API request; prints the JSON reply (see `api.rs`
 //!                               and `docs/integration.md`)
-//!   arke --home                 the Win+E shell command: open a window or tab
+//!   arke --home                 the Win+E shell command: activate or open a window
 //!                               like starting Arke (Settings › "New windows open to")
 //!   arke --search <text>        a new window searching the whole computer for <text>
 //!   arke --restore-explorer     undo the folder handler registration and turn the setting off

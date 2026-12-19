@@ -884,7 +884,32 @@ fn win_e_can_force_a_window_without_changing_normal_launches(cx: &mut TestAppCon
     let n = count(cx);
     open(cx, Some(crate::instance::Page::Home));
     assert_eq!(workspaces(cx).len(), 2);
-    assert_eq!(count(cx), n + 1, "even if Home was already open");
+    assert_eq!(count(cx), n, "reusing a window must not add a tab");
+    settings(cx, |s| s.single_window = false);
+    open(cx, Some(crate::instance::Page::Home));
+    assert_eq!(workspaces(cx).len(), 2);
+    assert_eq!(count(cx), n);
+    assert_eq!(tabs_of(first, cx), before);
+}
+
+#[gpui::test]
+fn win_e_reuse_keeps_the_current_folder_even_if_start_is_home(cx: &mut TestAppContext) {
+    let fs = fake_fs();
+    let (_ws, vcx) = setup_workspace(cx, Arc::clone(&fs), r"C:\a");
+    let cx = &mut vcx.cx;
+    settings(cx, |s| {
+        s.win_e_opens_arke = true;
+        s.win_e_new_window = false;
+        s.single_window = false;
+        s.start_location = StartLocation::HomePage;
+    });
+    let services = services(&fs);
+    for _ in 0..2 {
+        assert!(cx.update(|cx| crate::open_request::open_win_e(cx, &services, Instant::now())));
+        settle(cx);
+        assert_eq!(workspaces(cx).len(), 1);
+        assert_eq!(tabs_of(workspaces(cx)[0], cx), [Some(p(r"C:\a"))]);
+    }
 }
 
 /// Win+E (File Explorer's Home) with no window open is Arke starting: the last session, without
@@ -894,6 +919,10 @@ fn win_e_with_no_window_open_brings_back_the_last_session(cx: &mut TestAppContex
     let fs = fake_fs();
     no_window_yet(cx);
     two_saved_windows(cx, true);
+    settings(cx, |s| {
+        s.win_e_opens_arke = true;
+        s.win_e_new_window = false;
+    });
     let services = services(&fs);
     let home = OpenRequest {
         page: Some(crate::instance::Page::Home),

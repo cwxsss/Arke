@@ -49,6 +49,9 @@ pub const REG_SZ: u32 = 1;
 /// `REG_DWORD`.
 const REG_DWORD: u32 = 4;
 
+/// The default verb used by "Show in folder" callers.
+const FOLDER_SHELL: &str = r"Software\Classes\Folder\shell";
+
 /// The Win+E handler's class id.
 const WIN_E_CLSID: &str = "{52205fd8-5dfb-447d-801a-d0b52f2e83e1}";
 /// Arke's own folder-open COM class: the folder verbs' `DelegateExecute` when it works (#340).
@@ -357,6 +360,16 @@ fn specs(exe: &Path, win_e: bool, mode: VerbMode) -> Vec<Spec> {
         }
     }
     out.push(com_class_spec(exe));
+    // With an inherited Folder default of "none", SHOpenFolderAndSelectItems can
+    // report no association before calling the open verb, even though explicitly
+    // opening the same folder works. Select the verb only after it is ready.
+    out.push(Spec {
+        key: FOLDER_SHELL.into(),
+        value: "",
+        data: "open".into(),
+        pattern: Pattern::Literal("open".into()),
+        stock: true,
+    });
     if win_e {
         out.extend(win_e_specs(exe));
     }
@@ -857,6 +870,8 @@ pub fn restore(reg: &dyn Registry, store: &dyn BackupStore) -> Result<Restored, 
         // No record of the originals: assume there were none.
         let entries: Vec<BackupEntry> = specs(Path::new("arke.exe"), true, VerbMode::Command)
             .into_iter()
+            // "open" is a normal Windows verb. Without a backup we cannot attribute it to Arke.
+            .filter(|s| s.key != FOLDER_SHELL)
             .chain(
                 OPEN_CLASSES
                     .into_iter()
@@ -1302,6 +1317,48 @@ mod tests {
     }
 
     #[test]
+    fn show_in_folder_uses_open_and_restores_the_previous_default() {
+        let shell = r"Software\Classes\Folder\shell";
+        for original in [None, Some("none"), Some("open"), Some("OtherManager")] {
+            for mode in [VerbMode::Command, VerbMode::Com] {
+                let reg = MemoryRegistry::default();
+                let backup = MemoryBackup::default();
+                if let Some(verb) = original {
+                    reg.put(shell, "", verb);
+                }
+                let before = reg.snapshot();
+                apply_mode(&reg, &backup, exe(), true, mode).unwrap();
+                assert_eq!(reg.text(shell, "").as_deref(), Some("open"));
+                assert_eq!(reg.text(OPEN_CMD, "").unwrap(), cmd(EXE));
+                assert_eq!(
+                    apply_mode(&reg, &backup, exe(), true, mode)
+                        .unwrap()
+                        .written,
+                    0
+                );
+                apply_win_e_only(&reg, &backup, exe()).unwrap();
+                assert_eq!(reg.text(shell, "").as_deref(), original);
+                restore(&reg, &backup).unwrap();
+                assert_eq!(reg.snapshot(), before);
+            }
+        }
+    }
+
+    #[test]
+    fn show_in_folder_preserves_a_new_default_or_an_unowned_open() {
+        let shell = r"Software\Classes\Folder\shell";
+        let reg = MemoryRegistry::default();
+        let backup = MemoryBackup::default();
+        apply(&reg, &backup, exe()).unwrap();
+        reg.put(shell, "", "Other");
+        restore(&reg, &backup).unwrap();
+        assert_eq!(reg.text(shell, "").as_deref(), Some("Other"));
+        reg.put(shell, "", "open");
+        restore(&reg, &backup).unwrap();
+        assert_eq!(reg.text(shell, "").as_deref(), Some("open"));
+    }
+
+    #[test]
     fn a_custom_default_verb_cannot_bypass_arke_on_directories_or_drives() {
         let reg = MemoryRegistry::default();
         let backup = MemoryBackup::default();
@@ -1560,7 +1617,7 @@ mod tests {
         assert_eq!(
             applied,
             Applied {
-                written: 21,
+                written: 22,
                 repaired: 0,
                 dropped: 0
             }
@@ -1614,7 +1671,7 @@ mod tests {
         reg.put(WIN_E_CMD, "", r#""D:\Other\fm.exe""#);
         let applied = apply_scoped(&reg, &backup, exe(), false).unwrap();
         assert_eq!(
-            applied.written, 19,
+            applied.written, 20,
             "only the folder verbs, what keeps Win+E from them, and the COM class"
         );
         assert_eq!(
@@ -1968,10 +2025,10 @@ mod tests {
         let writes = reg.writes();
         let verbs = apply_mode(&reg, &backup, exe(), false, VerbMode::Com).unwrap();
         assert_eq!(
-            verbs.written, 18,
-            "three commands, as many DelegateExecute values, and four of each of three places"
+            verbs.written, 19,
+            "the default verb, three commands and delegates, and four values per shell location"
         );
-        assert_eq!(reg.writes() - writes, 18, "the class is not written again");
+        assert_eq!(reg.writes() - writes, 19, "the class is not written again");
         for key in [OPEN_CMD, EXPLORE_CMD, NEW_WINDOW_CMD] {
             assert_eq!(
                 reg.text(key, "DelegateExecute").as_deref(),

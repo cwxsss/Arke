@@ -3235,30 +3235,54 @@ settings.win_e_desc:
   fr: "Win+E ouvre Arke. Certains raccourcis de l'Explorateur utilisent la même commande."
   ko: "Win+E로 Arke를 엽니다. 일부 파일 탐색기 바로 가기도 같은 명령을 사용합니다."
   th: "กด Win+E เพื่อเปิด Arke ทางลัดของ File Explorer บางรายการใช้คำสั่งเดียวกัน"
+settings.win_e_mode:
+  en: "Win+E open mode"
+  zh-TW: "Win+E 開啟方式"
+  zh-CN: "Win+E 打开方式"
+  de: Win+E-Öffnungsmodus
+  es: Modo de apertura de Win+E
+  pt-BR: Modo de abertura do Win+E
+  ja: Win+E の開き方
+  ru: "Режим открытия Win+E"
+  fr: "Mode d'ouverture de Win+E"
+  ko: Win+E 열기 모드
+  th: โหมดการเปิด Win+E
+settings.win_e_mode_desc:
+  en: "Choose whether Win+E uses the active window or always opens a new one"
+  zh-TW: "選擇 Win+E 使用現有視窗或一律開啟新視窗"
+  zh-CN: "选择 Win+E 使用现有窗口或始终打开新窗口"
+  de: "Wählen Sie zwischen dem aktiven Fenster und immer einem neuen Fenster"
+  es: "Elija entre la ventana activa y abrir siempre una ventana nueva"
+  pt-BR: "Escolha entre a janela ativa e sempre abrir uma nova janela"
+  ja: "既存のウィンドウを使うか、常に新しいウィンドウを開くかを選択"
+  ru: "Выберите активное окно или всегда открывайте новое"
+  fr: "Choisissez la fenêtre active ou l'ouverture systématique d'une nouvelle fenêtre"
+  ko: "기존 창을 사용할지 항상 새 창을 열지 선택"
+  th: "เลือกให้ Win+E ใช้หน้าต่างเดิมหรือเปิดหน้าต่างใหม่เสมอ"
+settings.win_e_active_window:
+  en: "Use the active window, keeping tabs"
+  zh-TW: "使用現有視窗，保留分頁"
+  zh-CN: "使用现有窗口，保留标签页"
+  de: Aktives Fenster mit Registerkarten verwenden
+  es: Usar la ventana activa y conservar las pestañas
+  pt-BR: Usar a janela ativa e manter as guias
+  ja: 既存のウィンドウを使い、タブを維持
+  ru: "Использовать активное окно, сохраняя вкладки"
+  fr: "Utiliser la fenêtre active en conservant les onglets"
+  ko: "기존 창을 사용하고 탭 유지"
+  th: "ใช้หน้าต่างเดิมและคงแท็บไว้"
 settings.win_e_new_window:
-  en: "Win+E opens a new window"
-  zh-TW: "Win+E 強制開啟新視窗"
-  zh-CN: "Win+E 强制打开新窗口"
-  de: Win+E öffnet ein neues Fenster
-  es: Win+E abre una ventana nueva
-  pt-BR: Win+E abre uma nova janela
-  ja: Win+E で新しいウィンドウを開く
-  ru: "Win+E открывает новое окно"
-  fr: "Win+E ouvre une nouvelle fenêtre"
-  ko: Win+E로 새 창 열기
-  th: Win+E เปิดหน้าต่างใหม่
-settings.win_e_new_window_desc:
-  en: "Open a new window instead of a tab, even in Single window mode"
-  zh-TW: "即使使用單一視窗，也開啟新視窗而非分頁"
-  zh-CN: "即使使用单一窗口，也打开新窗口而非标签页"
-  de: "Öffnet auch im Einzelnen Fenster ein neues Fenster statt einer Registerkarte"
-  es: "Abre una ventana nueva en lugar de una pestaña, incluso en modo de ventana única"
-  pt-BR: "Abre uma nova janela em vez de uma guia, mesmo no modo de janela única"
-  ja: "シングル ウィンドウでもタブではなく新しいウィンドウを開く"
-  ru: "Открывает новое окно вместо вкладки даже в режиме одного окна"
-  fr: "Ouvre une nouvelle fenêtre au lieu d'un onglet, même en mode fenêtre unique"
-  ko: "단일 창 모드에서도 탭 대신 새 창 열기"
-  th: "เปิดหน้าต่างใหม่แทนแท็บ แม้ใช้โหมดหน้าต่างเดียว"
+  en: "Always open a new window"
+  zh-TW: "一律開啟新視窗"
+  zh-CN: "始终打开新窗口"
+  de: Immer ein neues Fenster öffnen
+  es: Abrir siempre una ventana nueva
+  pt-BR: Sempre abrir uma nova janela
+  ja: 常に新しいウィンドウを開く
+  ru: "Всегда открывать новое окно"
+  fr: "Toujours ouvrir une nouvelle fenêtre"
+  ko: "항상 새 창 열기"
+  th: "เปิดหน้าต่างใหม่เสมอ"
 settings.nav_scope:
   en: "Back and forward"
   zh-TW: "上一頁／下一頁"

@@ -31,7 +31,8 @@ In Settings › Integration, **Set as default file manager** and **Win+E global 
 independent. Each enables background operation. Turning off background operation disables both.
 
 **Set as default file manager** registers the `open`, `explore` and `opennewwindow` verbs of
-`Folder` under `HKEY_CURRENT_USER\Software\Classes`. This covers folder opens and “Show in folder”.
+`Folder` under `HKEY_CURRENT_USER\Software\Classes`. It sets the default verb of `Folder\shell`
+to `open` so “Show in folder” can open the directory and select the requested file.
 If a directory or drive has a more specific handler, Arke can add `shell\Arke\command` under
 `Directory` or `Drive` and select `Arke` as its default verb. The other program's own command stays
 in place. Windows still handles virtual locations such as Control Panel.
@@ -57,8 +58,9 @@ not record what you type. Windows may withhold key events from elevated applicat
 programs with the same shortcut can also react to it. Some versions of Windows always open
 File Explorer from its taskbar icon.
 
-In single-window mode Win+E opens a fresh tab. Turn on **Win+E opens a new window** to give
-the shortcut its own window every time. Both use the configured start location.
+Choose whether Win+E brings the last used window forward, keeping its active tab and folder,
+or opens a new window every time. When there is no window, either choice opens Arke using the
+configured start location. This choice is independent of single-window mode.
 
 ## Folders you have no permission to open
 

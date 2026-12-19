@@ -336,7 +336,7 @@ dependencies = [
 
 [[package]]
 name = "arke-app"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "accesskit",
  "arke-core",
@@ -427,7 +427,7 @@ dependencies = [
 
 [[package]]
 name = "arke-indexd"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "arke-core",
  "env_logger",

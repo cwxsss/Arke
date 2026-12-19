@@ -1186,9 +1186,9 @@ pub(crate) struct Settings {
     pub(crate) open_folders_in_arke: bool,
     /// Win+E and Explorer shortcuts using the same shell verb open Arke.
     pub(crate) win_e_opens_arke: bool,
-    /// Win+E may bypass single window mode without affecting ordinary folder opens.
+    /// Win+E creates a window instead of activating the last one, regardless of single_window.
     pub(crate) win_e_new_window: bool,
-    /// One window: folders from other programs (#11), Win+E and Arke started again open as a tab
+    /// One window: folders from other programs (#11) and Arke started again open as a tab
     /// in the window used last instead of a window of their own. "Open in new window" still opens
     /// one. Before 0.7 `open_external_in_tab` (see [`Settings::migrate_single_window`]).
     pub(crate) single_window: bool,
