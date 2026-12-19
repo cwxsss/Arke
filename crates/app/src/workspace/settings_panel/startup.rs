@@ -64,7 +64,7 @@ pub(super) fn keep_running(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> Any
         // Said before it happens, while it would (#34).
         Some(if alone {
             t!("settings.keep_running_alone")
-        } else if p.s.open_folders_in_arke {
+        } else if p.s.open_folders_in_arke || (cfg!(windows) && p.s.win_e_opens_arke) {
             t!("settings.keep_running_takeover")
         } else {
             t!("settings.keep_running_desc")
@@ -74,6 +74,7 @@ pub(super) fn keep_running(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> Any
             // Taking over Explorer only works while Arke stays in the background.
             if !st.keep_running {
                 st.open_folders_in_arke = false;
+                st.win_e_opens_arke = false;
             }
         }),
     )
@@ -134,7 +135,7 @@ pub(super) fn takeover(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElem
     let on = p.s.open_folders_in_arke;
     let row = card(
         Icon::Folder,
-        t!("settings.takeover"),
+        t!("settings.default_file_manager"),
         Some(t!("settings.takeover_desc")),
         switch("takeover", on, |st| {
             st.open_folders_in_arke = !st.open_folders_in_arke;
@@ -195,7 +196,6 @@ fn admin_line(row: AnyElement, on: bool, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-/// Win+E too: a line of "Open folders in Arke", which it turns on.
 pub(super) fn save_bar(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     card(
         Icon::Folder,
@@ -206,22 +206,34 @@ pub(super) fn save_bar(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEleme
 }
 
 pub(super) fn win_e(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
-    unless_portable(sub_row_with(
+    unless_portable(card(
+        Icon::Bolt,
         t!("settings.win_e"),
         Some(t!("settings.win_e_desc")),
-        // Off while Arke doesn't open folders, whatever was chosen before: it does nothing then
-        // (#34). The choice is kept for when folders open in Arke again.
-        switch(
-            "win-e",
-            p.s.win_e_opens_arke && p.s.open_folders_in_arke,
-            |st| {
-                st.win_e_opens_arke = !(st.win_e_opens_arke && st.open_folders_in_arke);
-                // Only means something while Arke opens folders.
+        // Win+E is independent of the folder-handler choice. Both integrations keep Arke resident
+        // while enabled, so either switch can turn that requirement on.
+        switch("win-e", p.s.win_e_opens_arke, |st| {
+            st.win_e_opens_arke = !st.win_e_opens_arke;
+            if st.win_e_opens_arke {
+                st.keep_running = true;
+            }
+        }),
+    ))
+}
+
+/// Win+E may open a fresh window even when single-window mode is enabled. The choice remains
+/// stored while the Win+E shortcut is off, so turning the shortcut back on restores it.
+pub(super) fn win_e_new_window(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    unless_portable(needs(
+        p.s.win_e_opens_arke,
+        sub_row_with(
+            t!("settings.win_e_new_window"),
+            Some(t!("settings.win_e_new_window_desc")),
+            switch("win-e-new-window", p.s.win_e_new_window, |st| {
                 if st.win_e_opens_arke {
-                    st.open_folders_in_arke = true;
-                    st.keep_running = true;
+                    st.win_e_new_window = !st.win_e_new_window;
                 }
-            },
+            }),
         ),
     ))
 }

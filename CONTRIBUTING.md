@@ -46,7 +46,7 @@ Ground rules for the code:
 
 - Nothing slow on the UI thread: file system, shell and network calls run on background
   threads and report back.
-- The registry is only written by the opt-in "Open folders in Arke" setting, only under
+- The default file manager and Win+E integrations are opt-in. Both write only under
   `HKEY_CURRENT_USER\Software\Classes`, through `arke_core::folder_handler` (previous values
   backed up and restored exactly when the setting is turned off). The one exception is Arke's
   COM class for programs running as administrator, under `HKEY_LOCAL_MACHINE\Software\Classes`

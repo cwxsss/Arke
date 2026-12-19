@@ -1,4 +1,4 @@
-//! Win+E where Windows no longer asks the registration (#34).
+//! Win+E while Arke is resident, including where Windows skips the registration (#34).
 //!
 //! "Win+E and the File Explorer icon open Arke too" registers Arke for the `opennewwindow` verb of
 //! `{52205fd8-...}` (`folder_handler.rs`). Since late 2026 Windows rolls out a "direct launch"
@@ -6,7 +6,7 @@
 //! `HKCU\...\Explorer\SessionInfo\<session>\DirectLaunchHandlers` (`microsoft.windows.explorer`)
 //! and never looks at the verb, so the registration is in place but File Explorer opens anyway.
 //!
-//! Only on those PCs, and only while Arke keeps running in the background, a low-level keyboard
+//! While enabled, even on PCs where another manager may override that verb, a low-level keyboard
 //! hook takes Win+E before Explorer sees it and opens an Arke window instead. Nothing flashes:
 //! Explorer never gets the key. Other programs' keyboard hooks still see it, only see it, so a
 //! launcher that opens on the Windows key alone knows it wasn't alone (`answer`, #1143); the
@@ -42,8 +42,7 @@
 //!   Arke's answer is late and Windows may remove Arke's hook for it. The hook times its whole
 //!   answer and is installed again when one took too long (`SLOW_BY`).
 //!
-//! Where no hook runs because Windows doesn't seem to send Win+E straight to File Explorer, a File
-//! Explorer opening at Home or This PC while "Win+E opens Arke too" is on logs what the check read
+//! When no hook runs, File Explorer opening at Home or This PC while Win+E is enabled logs the check
 //! (`direct_launch_details`), so a report shows why Win+E went past the registration (#1384).
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -619,7 +618,7 @@ pub fn refresh(before: impl FnOnce() -> String) {
             "Win+E: File Explorer opened at Home or This PC and no Win+E hook runs; direct launch \
              {} ({})",
             if direct_launch_active() {
-                "on now, the hook starts within half a minute"
+                "on, the registration may be skipped"
             } else {
                 "off, Win+E is left to the registration"
             },
@@ -779,7 +778,7 @@ fn run(stop: &Event, refresh: &Event, stopped: &AtomicBool) {
         }
     };
     let mut installed = Instant::now();
-    log::info!("Win+E hook: on (Windows sends Win+E straight to File Explorer here)");
+    log::info!("Win+E hook: on");
     let handles = [*stop.0, *refresh.0];
     let mut msg = MSG::default();
     // Whether a failed wait was logged already.
@@ -1021,7 +1020,13 @@ mod tests {
         assert_eq!(sent, 4);
         let got = rx.recv_timeout(std::time::Duration::from_secs(2));
         drop(hook);
-        assert!(got.is_ok(), "the hook should have taken Win+E");
+        // SAFETY: GetTickCount has no arguments or preconditions.
+        let now = unsafe { GetTickCount() };
+        assert!(
+            got.is_ok(),
+            "the hook should have taken Win+E: {}",
+            SEEN.describe(now)
+        );
         assert!(rx.try_recv().is_err(), "once, not per repeat or release");
         assert!(!E_TAKEN.load(Ordering::SeqCst), "the E release was seen");
     }

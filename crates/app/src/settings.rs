@@ -1184,9 +1184,10 @@ pub(crate) struct Settings {
     /// Show folders opened from anywhere in Arke instead of File Explorer (`platform/src/windows/takeover.rs`).
     /// Only while Arke runs in the background; needs `keep_running`.
     pub(crate) open_folders_in_arke: bool,
-    /// With `open_folders_in_arke`, Win+E and File Explorer started from the taskbar or Start
-    /// (the same verb) open Arke too. Off: File Explorer started on purpose stays File Explorer.
+    /// Win+E and Explorer shortcuts using the same shell verb open Arke.
     pub(crate) win_e_opens_arke: bool,
+    /// Win+E may bypass single window mode without affecting ordinary folder opens.
+    pub(crate) win_e_new_window: bool,
     /// One window: folders from other programs (#11), Win+E and Arke started again open as a tab
     /// in the window used last instead of a window of their own. "Open in new window" still opens
     /// one. Before 0.7 `open_external_in_tab` (see [`Settings::migrate_single_window`]).
@@ -1493,6 +1494,7 @@ impl Default for Settings {
             keep_running: true,
             open_folders_in_arke: false,
             win_e_opens_arke: false,
+            win_e_new_window: false,
             single_window: true,
             nav_scope: NavScope::AcrossTabs,
             swipe_nav: true,
@@ -2294,10 +2296,11 @@ pub(crate) fn turn_off_takeover(path: &Path) -> bool {
     let Some(mut settings) = load(path) else {
         return false;
     };
-    if !settings.open_folders_in_arke {
+    if !settings.open_folders_in_arke && !settings.win_e_opens_arke {
         return true;
     }
     settings.open_folders_in_arke = false;
+    settings.win_e_opens_arke = false;
     save(path, &settings).is_ok()
 }
 
@@ -2403,7 +2406,7 @@ fn parse_settings(bytes: &[u8], path: &Path) -> Option<Settings> {
 /// Schema version of the settings file, written in it as `version`. A file without one is version
 /// 0: written by 0.11.0 or earlier, or by any version that doesn't know the key and so drops it.
 /// Raising it means adding the step to [`MIGRATIONS`].
-const SETTINGS_VERSION: u32 = 4;
+const SETTINGS_VERSION: u32 = 5;
 
 /// The migrations, in order: `MIGRATIONS[n]` brings a version-n file to version n + 1. Each gets
 /// the file's bytes (without a BOM) for keys that are no longer fields.
@@ -2412,6 +2415,7 @@ const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] = [
     Settings::migrate_to_2,
     Settings::migrate_to_3,
     Settings::migrate_to_4,
+    Settings::migrate_to_5,
 ];
 
 /// Reads a settings file's contents (without a BOM): the fields, leniently, then the migrations
@@ -2542,6 +2546,12 @@ impl Settings {
     /// keeps the number, so it doesn't switch them on again when the file comes back to this one.
     fn migrate_to_4(&mut self, _bytes: &[u8]) {
         self.network_thumbnails = true;
+    }
+
+    /// Older versions remembered an inactive Win+E choice when folder takeover was off.
+    /// Upgrading must not silently activate a global key.
+    fn migrate_to_5(&mut self, _bytes: &[u8]) {
+        self.win_e_opens_arke &= self.open_folders_in_arke && self.keep_running;
     }
 
     /// Settings from before 0.7 kept one window's tabs (`session`) and the last placement: they
@@ -4067,6 +4077,24 @@ mod tests {
         assert!(!parse_export(&exported).unwrap().redirection_guard_by_policy);
         assert!(on.imported(Settings::default()).redirection_guard_by_policy);
         assert!(!Settings::default().imported(on).redirection_guard_by_policy);
+    }
+
+    #[test]
+    fn win_e_can_be_saved_alone_without_reactivating_a_dormant_legacy_choice() {
+        let old = decode(br#"{"version":4,"win_e_opens_arke":true,"keep_running":true}"#).unwrap();
+        assert!(!old.win_e_opens_arke);
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("settings.json");
+        let settings = Settings {
+            win_e_opens_arke: true,
+            win_e_new_window: true,
+            ..old
+        };
+        save(&path, &settings).unwrap();
+        let saved = load(&path).unwrap();
+        assert!(saved.win_e_opens_arke && saved.win_e_new_window && !saved.open_folders_in_arke);
+        assert!(turn_off_takeover(&path));
+        assert!(!load(&path).unwrap().win_e_opens_arke);
     }
 
     #[test]

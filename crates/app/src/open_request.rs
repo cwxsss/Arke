@@ -439,16 +439,44 @@ fn show_in_tab(
     shown.is_ok()
 }
 
-/// Arke asked to open with no folder (Win+E, Arke started again): in single window mode a tab in
-/// the window used last, on what "New windows open to" says ([`fresh_tab`]); otherwise a window
-/// started like Arke itself.
+/// An ordinary launch can reuse an existing tab at the start location.
 pub(crate) fn open_fresh(cx: &mut App, services: &Services, received: Instant) -> bool {
+    open_start(cx, services, received, false)
+}
+
+/// Both the global key and the shell's --home command follow the same window policy.
+pub(crate) fn open_win_e(cx: &mut App, services: &Services, received: Instant) -> bool {
+    let settings = &settings::SettingsStore::global(cx).read(cx).settings;
+    log::info!(
+        "Win+E: enabled {}, force window {}, single window {}",
+        settings.win_e_opens_arke,
+        settings.win_e_new_window,
+        settings.single_window
+    );
+    if settings.win_e_opens_arke && settings.win_e_new_window {
+        return open_in_front(cx, services, None, None, received, received);
+    }
+    open_start(cx, services, received, settings.win_e_opens_arke)
+}
+
+fn open_start(cx: &mut App, services: &Services, received: Instant, new_tab: bool) -> bool {
     if let Some(host) = tab_host(cx) {
         let target = {
             let s = &settings::SettingsStore::global(cx).read(cx).settings;
             fresh_tab(s.start_location, s.recent.first().cloned(), home_folder())
         };
-        if show_in_tab(cx, host, target, Vec::new(), None) {
+        if new_tab {
+            if host
+                .update(cx, |workspace, window, cx| {
+                    workspace.open_start_tab(target, window, cx);
+                    bring_to_front(window, None);
+                })
+                .is_ok()
+            {
+                cx.activate(true);
+                return true;
+            }
+        } else if show_in_tab(cx, host, target, Vec::new(), None) {
             return true;
         }
     }
@@ -477,6 +505,12 @@ pub(crate) fn handle_open(
     let bench = open.bench.map(|mode| Bench::new(mode, open.bench_out));
     // The sender was just started by the user or the shell and passed on its foreground right
     // (instance.rs), which `bring_to_front` makes use of.
+    if open.page == Some(Page::Home) {
+        if open.new_window || bench.is_some() {
+            return open_in_front(cx, services, None, bench, started_at, received);
+        }
+        return open_win_e(cx, services, received);
+    }
     if let Some(page) = open.page {
         // A request that keeps coming back opens nothing more; it counts as handled, or the
         // sender would open a window itself.

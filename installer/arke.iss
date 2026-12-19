@@ -292,12 +292,31 @@ begin
   Log('Handed back to File Explorer: ' + Key);
 end;
 
+{ A third-party Directory or Drive default may have required a separate Arke verb.
+  Clear the default only when both the verb and its executable still belong to this copy. }
+procedure HandClassBack(ClassName: String);
+var
+  Shell, Command, Verb: String;
+begin
+  Shell := 'Software\Classes\' + ClassName + '\shell';
+  if not RegQueryStringValue(HKCU, Shell + '\Arke\command', '', Command) then
+    Exit;
+  if Pos(Lowercase('"' + Exe + '"'), Lowercase(Command)) <> 1 then
+    Exit;
+  if RegQueryStringValue(HKCU, Shell, '', Verb) and (CompareText(Verb, 'Arke') = 0) then
+    RegDeleteValue(HKCU, Shell, '');
+  HandBack(Shell + '\Arke', 'Software\Classes\' + ClassName);
+end;
+
 { No Arke is left to open folders with: File Explorer opens them again, and Win+E. What
   `arke --restore-explorer` does, for when there is no program to run
   (crates/core/src/folder_handler.rs). The setting and Arke's own record of what was there before
   stay, so an Arke installed later takes folders over again. }
 procedure HandFoldersBack;
 begin
+  HandClassBack('Directory');
+  HandClassBack('Drive');
+  HandBack('Software\Classes\Folder\shell\opennewwindow', 'Software\Classes\Folder');
   HandBack('Software\Classes\Folder\shell\open', 'Software\Classes\Folder');
   HandBack('Software\Classes\Folder\shell\explore', 'Software\Classes\Folder');
   HandBack('Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow',

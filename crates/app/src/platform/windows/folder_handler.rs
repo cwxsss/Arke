@@ -145,31 +145,30 @@ impl Handler {
         }
     }
 
-    /// Makes the registry match `wanted`: on registers (or repairs) the handler, Win+E included
-    /// only with `win_e`; off restores the previous values when Arke registered anything.
+    /// Folder verbs and Win+E can be enabled independently. Only the folder verbs
+    /// need a COM class and the administrator registration check.
     pub(crate) fn sync(&self, wanted: bool, win_e: bool) {
-        if wanted {
-            match self.register(win_e) {
-                Ok(done) if done.dropped > 0 => log::info!(
-                    "folder handler: Win+E back to File Explorer ({} values)",
-                    done.dropped
-                ),
-                Ok(done) if done.written == 0 => {
-                    log::info!(
-                        "folder handler: already registered for {}",
-                        self.exe.display()
-                    );
-                }
-                Ok(done) => log::info!(
-                    "folder handler: wrote {} values ({} repaired) for {}",
-                    done.written,
-                    done.repaired,
-                    self.exe.display()
-                ),
-                Err(err) => log::warn!("folder handler: cannot register: {err}"),
+        let result = match (wanted, win_e) {
+            (true, _) => self.register(win_e),
+            (false, true) => {
+                folder_handler::apply_win_e_only(&*self.registry, &*self.backup, &self.exe)
             }
-        } else if matches!(self.backup.load(), Ok(Some(_))) {
-            self.restore();
+            (false, false) => {
+                if matches!(self.backup.load(), Ok(Some(_))) {
+                    self.restore();
+                }
+                return;
+            }
+        };
+        match result {
+            Ok(done) => log::info!(
+                "folder handler: folders {wanted}, Win+E {win_e}, wrote {} values ({} repaired), restored {} for {}",
+                done.written,
+                done.repaired,
+                done.dropped,
+                self.exe.display()
+            ),
+            Err(err) => log::warn!("folder handler: cannot register: {err}"),
         }
     }
 
@@ -396,6 +395,30 @@ mod tests {
             assert!(Instant::now() < deadline, "timed out waiting for: {what}");
             std::thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    #[test]
+    fn win_e_alone_leaves_folder_verbs_and_their_previous_defaults_alone() {
+        let reg = Arc::new(MemoryRegistry::default());
+        let backup = Arc::new(MemoryBackup::default());
+        let key = r"Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow\command";
+        reg.put(key, "", "previous");
+        reg.put(DIR_CMD, "", "other");
+        let before = reg.snapshot();
+        let handler = Handler::new(reg.clone(), backup, PathBuf::from(r"C:\Apps\Arke\arke.exe"));
+        handler.sync(false, true);
+        assert_eq!(
+            reg.text(key, "").as_deref(),
+            Some(r#""C:\Apps\Arke\arke.exe" --home"#)
+        );
+        assert_eq!(reg.text(DIR_CMD, "").as_deref(), Some("other"));
+        let key_only = reg.snapshot();
+        handler.sync(true, true);
+        assert_ne!(reg.snapshot(), key_only);
+        handler.sync(false, true);
+        assert_eq!(reg.snapshot(), key_only);
+        handler.sync(false, false);
+        assert_eq!(reg.snapshot(), before);
     }
 
     #[test]
@@ -765,7 +788,7 @@ mod tests {
             }
 
             rec.states.lock().clear();
-            handler.sync(false, true);
+            handler.sync(false, false);
             assert_eq!(rec.reg.snapshot(), before, "{order}: restored exactly");
             assert_eq!(
                 rec.count(|state| command_without_a_delegate(state) && state != before.as_slice()),

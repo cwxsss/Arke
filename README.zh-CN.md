@@ -146,7 +146,7 @@ curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh
 <details>
 <summary><b>它会改动我的系统吗？怎么移除？</b></summary>
 
-你不要求就不会。安装程序、可选的搜索服务和可选的“用 Arke 打开文件夹”设置会写注册表，移除或关掉时都会还原。每个注册表项和文件都列在 [What Arke changes on your system](docs/system-changes.md)（英文）。用 设置 › 关于与更新 › **从这台电脑卸载 Arke** 就能全部移除。
+你不要求就不会。安装程序、可选的搜索服务以及“设为默认文件管理器”和“Win+E 全局快捷键”这两项设置会写入注册表。关闭相应设置或卸载时，Arke 会恢复原来的关联。每个注册表项和文件都列在 [What Arke changes on your system](docs/system-changes.md)（英文）。用 设置 › 关于与更新 › **从这台电脑卸载 Arke** 就能全部移除。
 
 </details>
 

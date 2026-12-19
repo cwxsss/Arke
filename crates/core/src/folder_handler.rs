@@ -17,6 +17,8 @@
 //!   has it under `Folder`: a folder's own class comes before `Folder`, so they stay File Explorer's
 //!   and never reach Arke. Without these values Win+E went to Arke and back (19045: some 20 ms more,
 //!   and Arke started for it when it wasn't running).
+//! - When Directory or Drive selects another default verb, register an Arke verb there
+//!   and save the old choice, without modifying the other program's command.
 //! - Win+E: `CLSID\{52205fd8-...}\shell\opennewwindow\command` with an empty `DelegateExecute`
 //!   runs `"<arke.exe>" --home`. Only on request ([`apply_scoped`]): File Explorer started from the
 //!   taskbar or Start runs the same verb, so this also replaces File Explorer started on purpose.
@@ -178,6 +180,14 @@ mod hex {
 /// The per-user registry, keys relative to `HKEY_CURRENT_USER`. The value name `""` is a key's
 /// default value.
 pub trait Registry: Send + Sync {
+    /// Notify the desktop once after changing the shell's cached associations.
+    fn associations_changed(&self) {}
+
+    /// An inherited default verb when this account has not set one.
+    fn inherited_verb(&self, _shell: &str) -> Option<String> {
+        None
+    }
+
     /// The value, or `None` when the key or the value does not exist.
     ///
     /// # Errors
@@ -397,13 +407,38 @@ fn com_class_key() -> String {
 fn in_put_back_order(entries: &mut [BackupEntry]) {
     let class = com_class_key();
     entries.sort_by_key(|entry| {
-        // 0: a command (the default value), 1: anything else (`DelegateExecute`), 2: the class.
+        // Restore a class's default verb before removing the command it points to.
+        if entry.key.ends_with(r"\shell") && entry.value.is_empty() {
+            return 0;
+        }
         if entry.key.eq_ignore_ascii_case(&class) {
-            2
+            3
         } else {
-            u8::from(!entry.value.is_empty())
+            1 + u8::from(!entry.value.is_empty())
         }
     });
+}
+
+/// A third-party default under Directory or Drive takes precedence over Folder. Leave
+/// its command intact and select our own verb only on classes with an override.
+fn default_verb_specs(class: &str, exe: &Path) -> [Spec; 2] {
+    let shell = classes_key(&format!(r"{class}\shell"));
+    [
+        Spec {
+            key: format!(r"{shell}\Arke\command"),
+            value: "",
+            data: format!(r#""{}"{OPEN_ARGS}"#, exe.display()),
+            pattern: Pattern::Command(OPEN_ARGS.into()),
+            stock: false,
+        },
+        Spec {
+            key: shell,
+            value: "",
+            data: "Arke".into(),
+            pattern: Pattern::Literal("Arke".into()),
+            stock: false,
+        },
+    ]
 }
 
 /// The Win+E verb's values.
@@ -486,7 +521,7 @@ pub struct Applied {
     pub written: usize,
     /// Of those, commands that pointed to another (moved or deleted) Arke exe.
     pub repaired: usize,
-    /// Win+E values put back because Win+E no longer opens Arke.
+    /// Values restored when one of the two integrations was turned off.
     pub dropped: usize,
 }
 
@@ -540,9 +575,44 @@ pub fn apply_mode(
     win_e: bool,
     mode: VerbMode,
 ) -> Result<Applied, Error> {
-    let mut applied = apply_specs(reg, store, &specs(exe, win_e, mode))?;
+    let mut desired = specs(exe, win_e, mode);
+    for class in OPEN_CLASSES {
+        let overrides = default_verb_specs(class, exe);
+        let shell = &overrides[1].key;
+        let verb = reg
+            .read(shell, "")?
+            .and_then(|v| v.as_sz())
+            .or_else(|| reg.inherited_verb(shell));
+        if verb.is_some_and(|v| !v.is_empty() && !v.eq_ignore_ascii_case("none"))
+            || reg.key_exists(&format!(r"{shell}\open\command"))?
+        {
+            desired.extend(overrides);
+        }
+    }
+    let mut applied = apply_specs(reg, store, &desired)?;
     if !win_e {
-        applied.dropped = drop_win_e(reg, store)?;
+        applied.dropped = drop_scope(reg, store, true)?;
+    }
+    if applied.written + applied.dropped > 0 {
+        reg.associations_changed();
+    }
+    Ok(applied)
+}
+
+/// Register Win+E without taking over folder opens. Switching from both to just the
+/// shortcut puts back the previous folder verbs without disturbing the Win+E backup.
+///
+/// # Errors
+/// A registry or backup operation failed.
+pub fn apply_win_e_only(
+    reg: &dyn Registry,
+    store: &dyn BackupStore,
+    exe: &Path,
+) -> Result<Applied, Error> {
+    let mut applied = apply_specs(reg, store, &win_e_specs(exe))?;
+    applied.dropped = drop_scope(reg, store, false)?;
+    if applied.written + applied.dropped > 0 {
+        reg.associations_changed();
     }
     Ok(applied)
 }
@@ -704,33 +774,34 @@ fn apply_specs(
     Ok(applied)
 }
 
-/// Puts back the Win+E values Arke wrote and forgets them in the backup; the folder verbs stay.
-fn drop_win_e(reg: &dyn Registry, store: &dyn BackupStore) -> Result<usize, Error> {
+/// Return just one integration to its previous owner, retaining the other's backup.
+fn drop_scope(reg: &dyn Registry, store: &dyn BackupStore, drop_key: bool) -> Result<usize, Error> {
     let Some(mut backup) = store.load()? else {
         return Ok(0);
     };
     let class = classes_key(&format!(r"CLSID\{WIN_E_CLSID}"));
-    let under = |key: &str| {
-        key.get(..class.len())
-            .is_some_and(|head| head.eq_ignore_ascii_case(&class))
+    let dropping = |key: &str| {
+        let win_e = key
+            .get(..class.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(&class));
+        win_e == drop_key && !key.eq_ignore_ascii_case(&classes_key("CLSID"))
     };
-    let (mut win_e, rest): (Vec<BackupEntry>, Vec<BackupEntry>) =
-        backup.entries.drain(..).partition(|e| under(&e.key));
-    in_put_back_order(&mut win_e);
-    if win_e.is_empty() {
-        backup.entries = rest;
+    let (mut removed, rest): (Vec<BackupEntry>, Vec<BackupEntry>) =
+        backup.entries.drain(..).partition(|e| dropping(&e.key));
+    in_put_back_order(&mut removed);
+    if removed.is_empty() {
         return Ok(0);
     }
     let mut done = 0;
-    for entry in &win_e {
+    for entry in &removed {
         check_allowed(&entry.key)?;
         if put_back(reg, entry)? == PutBack::Changed {
             done += 1;
         }
     }
     let (mut drop_keys, keep_keys): (Vec<String>, Vec<String>) =
-        backup.created_keys.drain(..).partition(|k| under(k));
-    drop_keys.extend(win_e.iter().flat_map(|e| managed_chain(&e.key)));
+        backup.created_keys.drain(..).partition(|k| dropping(k));
+    drop_keys.extend(removed.iter().flat_map(|e| managed_chain(&e.key)));
     delete_empty(reg, drop_keys)?;
     backup.entries = rest;
     backup.created_keys = keep_keys;
@@ -786,6 +857,11 @@ pub fn restore(reg: &dyn Registry, store: &dyn BackupStore) -> Result<Restored, 
         // No record of the originals: assume there were none.
         let entries: Vec<BackupEntry> = specs(Path::new("arke.exe"), true, VerbMode::Command)
             .into_iter()
+            .chain(
+                OPEN_CLASSES
+                    .into_iter()
+                    .flat_map(|class| default_verb_specs(class, Path::new("arke.exe"))),
+            )
             .map(|s| BackupEntry {
                 key: s.key,
                 value: s.value.to_owned(),
@@ -809,6 +885,9 @@ pub fn restore(reg: &dyn Registry, store: &dyn BackupStore) -> Result<Restored, 
     keys.extend(entries.iter().flat_map(|e| managed_chain(&e.key)));
     delete_empty(reg, keys)?;
     store.remove()?;
+    if done.values > 0 {
+        reg.associations_changed();
+    }
     Ok(done)
 }
 
@@ -841,6 +920,7 @@ pub fn handled_by(reg: &dyn Registry, exe: &Path) -> bool {
     FOLDER_VERBS
         .iter()
         .map(|(verb, _)| verb_key(verb))
+        .chain(OPEN_CLASSES.map(|class| classes_key(&format!(r"{class}\shell\Arke\command"))))
         .chain(std::iter::once(classes_key(&format!(
             r"CLSID\{WIN_E_CLSID}\shell\opennewwindow\command"
         ))))
@@ -1219,6 +1299,62 @@ mod tests {
 
     fn exe() -> &'static Path {
         Path::new(EXE)
+    }
+
+    #[test]
+    fn a_custom_default_verb_cannot_bypass_arke_on_directories_or_drives() {
+        let reg = MemoryRegistry::default();
+        let backup = MemoryBackup::default();
+        let shells = [
+            r"Software\Classes\Directory\shell",
+            r"Software\Classes\Drive\shell",
+        ];
+        for shell in shells {
+            reg.put(shell, "", "OtherManager");
+            reg.put(
+                &format!(r"{shell}\OtherManager\command"),
+                "",
+                r#""C:\Other.exe" "%1""#,
+            );
+        }
+        let before = reg.snapshot();
+        apply_scoped(&reg, &backup, exe(), false).unwrap();
+        for shell in shells {
+            let default = reg.text(shell, "").unwrap();
+            let cmd = format!(r"{shell}\{default}\command");
+            assert_eq!(
+                reg.text(&cmd, "").unwrap(),
+                r#""C:\Apps\Arke\arke.exe" "%1""#
+            );
+        }
+        assert_eq!(
+            apply_scoped(&reg, &backup, exe(), false).unwrap().written,
+            0
+        );
+        restore(&reg, &backup).unwrap();
+        assert_eq!(reg.snapshot(), before);
+    }
+
+    #[test]
+    fn switching_to_win_e_only_keeps_a_newer_default_and_restores_the_previous_drive() {
+        let reg = MemoryRegistry::default();
+        let backup = MemoryBackup::default();
+        let dir = r"Software\Classes\Directory\shell";
+        let drive = r"Software\Classes\Drive\shell";
+        reg.put(dir, "", "First");
+        reg.put(drive, "", "First");
+        apply_mode(&reg, &backup, exe(), true, VerbMode::Com).unwrap();
+        reg.put(dir, "", "Second");
+        apply_win_e_only(&reg, &backup, exe()).unwrap();
+        assert_eq!(reg.text(dir, "").as_deref(), Some("Second"));
+        assert_eq!(reg.text(drive, "").as_deref(), Some("First"));
+        assert!(!reg.key_exists(&format!(r"{drive}\Arke")).unwrap());
+        assert!(!reg.key_exists(&format!(r"{dir}\Arke")).unwrap());
+        assert!(handled_by(&reg, exe()));
+        assert!(!reg.key_exists(COM_SERVER).unwrap());
+        restore(&reg, &backup).unwrap();
+        assert!(!handled_by(&reg, exe()));
+        assert_eq!(reg.text(dir, "").as_deref(), Some("Second"));
     }
 
     /// Problem reports say who handles Win+E and the folder verbs, by exe name only.

@@ -25,14 +25,16 @@ reports names inside other users' profile folders. Windows keeps it under
 `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\ArkeIndex`. You can remove it from the same
 place.
 
-## Open folders in Arke
+## Default file manager and Win+E
 
-The optional "Open folders in Arke" setting makes Arke the folder handler for your Windows account.
+In Settings › Integration, **Set as default file manager** and **Win+E global shortcut** are
+independent. Each enables background operation. Turning off background operation disables both.
 
-**For your account**, under `HKEY_CURRENT_USER\Software\Classes`: the `open` and `explore` verbs of
-`Folder`, so every folder the shell opens ("Show in folder" of browsers and editors included) starts
-Arke instead of File Explorer. Whatever Arke can't show, such as Control Panel, is handed straight to
-File Explorer. Only with "Win+E and the File Explorer icon open Arke too", the Win+E handler as well.
+**Set as default file manager** registers the `open`, `explore` and `opennewwindow` verbs of
+`Folder` under `HKEY_CURRENT_USER\Software\Classes`. This covers folder opens and “Show in folder”.
+If a directory or drive has a more specific handler, Arke can add `shell\Arke\command` under
+`Directory` or `Drive` and select `Arke` as its default verb. The other program's own command stays
+in place. Windows still handles virtual locations such as Control Panel.
 
 **For programs running as administrator**, such as Task Manager's "Open file location": they don't
 read per-user registrations, so turning the setting on also asks once for administrator approval to
@@ -44,17 +46,19 @@ administrator). Declined, only those programs keep using File Explorer.
 put back exactly when you turn the setting off or run `arke --restore-explorer`. Turning it off or
 removing Arke asks to remove the COM class again.
 
-Arke also keeps watching for new File Explorer windows for the cases the registration can't reach,
-such as `explorer.exe /select,...`. On PCs where Windows sends Win+E straight to File Explorer without
-asking the registration (a change Windows has been rolling out since late 2026), Arke takes Win+E with
-a keyboard hook while it runs in the background: it only reacts to E while a Windows key is held and
-never records what you type. When File Explorer opens at Home or This PC anyway, the log gets one line
-saying how long ago a key and a Windows key reached the hook, and whether Shift, Ctrl or Alt was held
-with a Win+E; when the program in front ran as administrator (Windows passes none of its keys to
-the hook then), also that program's file name. Where no hook runs, the line says instead what Arke
-read to decide that Windows doesn't send Win+E straight to File Explorer. The same Windows change sends the taskbar's File Explorer icon straight to File Explorer,
-which Arke does not work around: Settings › Integration says so under the setting, and the way to
-have the icon open Arke is to unpin File Explorer from the taskbar and pin Arke instead.
+While Arke is the default file manager it also watches for new File Explorer windows, including
+requests made with `explorer.exe /select,...`.
+
+**Win+E global shortcut** registers `arke.exe --home` for the current user's
+`CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow\command`.
+Some File Explorer shortcuts share that command. While running, Arke also uses a keyboard hook
+for Win+E because Windows and other file managers can bypass the registered command. It does
+not record what you type. Windows may withhold key events from elevated applications. Other
+programs with the same shortcut can also react to it. Some versions of Windows always open
+File Explorer from its taskbar icon.
+
+In single-window mode Win+E opens a fresh tab. Turn on **Win+E opens a new window** to give
+the shortcut its own window every time. Both use the configured start location.
 
 ## Folders you have no permission to open
 
@@ -93,7 +97,7 @@ only downloads signed with its own key, so a mirror or proxy can't slip in a cha
 
 ## Removing Arke
 
-Settings › About and updates › **Remove Arke from this PC**. It turns off "Open folders in Arke" and
+Settings › About and updates › **Remove Arke from this PC**. It disables both shell integrations and
 puts the previous folder handler back, removes the search service if you installed it (Windows asks
 for administrator approval for that part), the shortcuts, saved SFTP and WebDAV passwords, the jump
 list, `%LOCALAPPDATA%\Arke`, `%APPDATA%\Arke` (unless you tick "Keep my settings") and finally the exe
@@ -103,6 +107,6 @@ From a terminal or a script: `arke --uninstall`, with `--keep-settings`, `--quie
 the administrator prompt) or `--dry-run` (only lists what it would remove). Installed with Scoop?
 `arke --uninstall` leaves the exe to it; remove it with `scoop uninstall arke`.
 
-Removing Arke by hand instead? Turn "Open folders in Arke" off (or run `arke --restore-explorer`)
+Removing Arke by hand instead? Turn both shell integrations off (or run `arke --restore-explorer`)
 **before** deleting the exe, so folders keep opening in File Explorer. Already deleted it and folders
 don't open? Run `arke --restore-explorer` with any copy of Arke, a portable one too.

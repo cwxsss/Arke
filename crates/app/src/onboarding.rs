@@ -382,9 +382,8 @@ pub(crate) const SUM_PINS: &str = pins_keys()[4];
 /// The summary's line under the folders' names (`%{names}`).
 pub(crate) const PINS_SUB: &str = pins_keys()[5];
 
-/// How Arke takes over from File Explorer (the page's third section). The same three switches as
-/// Settings › Integration, with the same rules: taking over needs Arke to keep running in the
-/// background, and Win+E only means something while Arke opens folders.
+/// Folder integration presets. A standalone Win+E setting is kept when the user
+/// revisits the guide without changing how folders open.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Takeover {
     /// File Explorer keeps opening folders; nothing is registered.
@@ -455,9 +454,13 @@ impl Connect {
 
     /// Writes it to the settings, as the switches in Settings › Integration would.
     pub(crate) const fn apply(&self, s: &mut Settings) {
+        let key_only = s.win_e_opens_arke
+            && !s.open_folders_in_arke
+            && matches!(self.takeover, Takeover::Off)
+            && self.keep_running;
         s.keep_running = self.background();
         s.open_folders_in_arke = self.takeover.needs_background();
-        s.win_e_opens_arke = matches!(self.takeover, Takeover::FoldersAndWinE);
+        s.win_e_opens_arke = key_only || matches!(self.takeover, Takeover::FoldersAndWinE);
         if let Some(start_menu) = self.start_menu {
             s.start_menu = start_menu;
             s.start_menu_offered = true;
@@ -609,6 +612,16 @@ mod tests {
                 assert!(!item.value().starts_with("settings."), "{item:?}");
             }
         }
+    }
+
+    #[test]
+    fn revisiting_the_guide_preserves_win_e_alone() {
+        let mut s = Settings {
+            win_e_opens_arke: true,
+            ..Settings::default()
+        };
+        Connect::from_settings(&s, false).apply(&mut s);
+        assert!(s.win_e_opens_arke && !s.open_folders_in_arke);
     }
 
     #[test]

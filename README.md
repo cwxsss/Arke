@@ -163,8 +163,8 @@ network); using it, including inside a company, carries none.
 <details>
 <summary><b>What does it change on my system, and how do I remove it?</b></summary>
 
-Nothing unless you ask. The installer, the optional search service and the optional "Open folders in
-Arke" setting write to the registry, and each is undone when you remove it or turn it off.
+Nothing unless you ask. The installer, the optional search service and the settings for the default file
+manager and Win+E write to the registry. Removing or disabling them undoes those changes.
 [What Arke changes on your system](docs/system-changes.md) lists every key and file. Settings › About
 and updates › **Remove Arke from this PC** removes it all.
 

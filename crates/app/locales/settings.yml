@@ -3092,17 +3092,17 @@ settings.keep_running:
   ko: "창을 닫아도 계속 실행"
   th: "ทำงานต่อหลังจากปิดหน้าต่าง"
 settings.keep_running_takeover:
-  en: "Turning this off also stops opening folders in Arke"
-  zh-TW: "關閉後，也會停止用 Arke 開啟資料夾"
-  zh-CN: "关闭后，也会停止用 Arke 打开文件夹"
-  de: "Ohne diese Option werden Ordner auch nicht mehr in Arke geöffnet"
-  es: "Si lo desactiva, las carpetas también dejarán de abrirse en Arke"
-  pt-BR: "Ao desativar, as pastas também deixam de abrir no Arke"
-  ja: "オフにすると、フォルダーを Arke で開く機能もオフになります"
-  ru: "Если выключить, папки также перестанут открываться в Arke"
-  fr: "Si vous désactivez cette option, les dossiers ne s'ouvriront plus dans Arke"
-  ko: "끄면 폴더를 Arke에서 여는 기능도 꺼집니다"
-  th: "การปิดตัวเลือกนี้จะหยุดการเปิดโฟลเดอร์ใน Arke ด้วย"
+  en: "Turning this off also disables the default file manager and Win+E settings"
+  zh-TW: "關閉後，Arke 也會停用預設檔案管理員和 Win+E 快速鍵設定"
+  zh-CN: "关闭后，Arke 将取消默认文件管理器和 Win+E 快捷键设置"
+  de: "Ohne diese Option werden Ordner und Win+E auch nicht mehr in Arke geöffnet"
+  es: "Si lo desactiva, las carpetas y Win+E también dejarán de abrirse en Arke"
+  pt-BR: "Ao desativar, as pastas e o Win+E também deixam de abrir no Arke"
+  ja: "オフにすると、フォルダーと Win+E を Arke で開く機能もオフになります"
+  ru: "Если выключить, папки и Win+E также перестанут открываться в Arke"
+  fr: "Si vous désactivez cette option, les dossiers et Win+E ne s'ouvriront plus dans Arke"
+  ko: "끄면 폴더와 Win+E를 Arke에서 여는 기능도 꺼집니다"
+  th: "การปิดตัวเลือกนี้จะหยุดการเปิดโฟลเดอร์และ Win+E ใน Arke ด้วย"
 settings.keep_running_desc:
   en: "Opens faster next time"
   zh-TW: "下次開啟更快"
@@ -3127,10 +3127,22 @@ settings.takeover:
   fr: "Ouvrir les dossiers dans Arke"
   ko: "Arke에서 폴더 열기"
   th: "เปิดโฟลเดอร์ใน Arke"
+settings.default_file_manager:
+  en: "Set as default file manager"
+  zh-TW: "設為預設檔案管理員"
+  zh-CN: "设为默认文件管理器"
+  de: Als Standard-Dateimanager festlegen
+  es: Establecer como gestor de archivos predeterminado
+  pt-BR: Definir como gerenciador de arquivos padrão
+  ja: 既定のファイル マネージャーに設定
+  ru: "Сделать файловым менеджером по умолчанию"
+  fr: "Définir comme gestionnaire de fichiers par défaut"
+  ko: 기본 파일 관리자로 설정
+  th: ตั้งเป็นตัวจัดการไฟล์เริ่มต้น
 settings.takeover_desc:
   en: "Folders other apps open, \"Show in folder\" included, open in Arke; turn it off to undo it"
   zh-TW: "其他程式開的資料夾（含「在資料夾中顯示」）也用 Arke；關閉即還原"
-  zh-CN: "其他程序打开的文件夹（含“在文件夹中显示”）也用 Arke；关闭即还原"
+  zh-CN: "用 Arke 打开文件夹、磁盘和其他程序的“在文件夹中显示”请求，关闭后恢复原设置"
   de: "Ordner aus anderen Apps, auch „Im Ordner anzeigen“, öffnen in Arke; zum Rückgängigmachen ausschalten"
   es: "Las carpetas que abren otras aplicaciones, también «Mostrar en carpeta», se abren en Arke; desactívelo para deshacerlo"
   pt-BR: "Pastas abertas por outros aplicativos, incluindo \"Mostrar na pasta\", abrem no Arke; desative para desfazer"
@@ -3200,29 +3212,53 @@ settings.single_window_desc:
   ko: "다른 곳에서 연 폴더는 새 창이 아니라 탭으로 엽니다"
   th: "โฟลเดอร์ที่เปิดจากที่อื่นจะเปิดเป็นแท็บ ไม่ใช่หน้าต่างใหม่"
 settings.win_e:
-  en: "Win+E and the File Explorer icon open Arke too"
-  zh-TW: "Win+E 和檔案總管圖示也開 Arke"
-  zh-CN: "Win+E 和文件资源管理器图标也打开 Arke"
-  de: Win+E und das Datei-Explorer-Symbol öffnen ebenfalls Arke
-  es: Win+E y el icono del Explorador de archivos también abren Arke
-  pt-BR: Win+E e o ícone do Explorador de Arquivos também abrem o Arke
-  ja: Win+E とエクスプローラーのアイコンでも Arke を開く
-  ru: "Win+E и значок Проводника тоже открывают Arke"
-  fr: "Win+E et l'icône de l'Explorateur de fichiers ouvrent aussi Arke"
-  ko: "Win+E와 파일 탐색기 아이콘으로도 Arke 열기"
-  th: "Win+E และไอคอน File Explorer จะเปิด Arke ด้วย"
+  en: "Win+E global shortcut"
+  zh-TW: "Win+E 全域快速鍵"
+  zh-CN: "Win+E 全局快捷键"
+  de: Globale Tastenkombination Win+E
+  es: Atajo global Win+E
+  pt-BR: Atalho global Win+E
+  ja: Win+E グローバル ショートカット
+  ru: "Глобальная клавиша Win+E"
+  fr: "Raccourci global Win+E"
+  ko: "Win+E 전역 바로 가기"
+  th: "ปุ่มลัดส่วนกลาง Win+E"
 settings.win_e_desc:
-  en: "Off: File Explorer you start yourself stays File Explorer"
-  zh-TW: "關閉時，自己開的檔案總管仍是檔案總管"
-  zh-CN: "关闭时，自己打开的文件资源管理器仍是文件资源管理器"
-  de: "Aus: Ein selbst gestarteter Datei-Explorer bleibt der Datei-Explorer"
-  es: "Desactivado: el Explorador de archivos que inicie usted sigue siendo el Explorador de archivos"
-  pt-BR: "Desativado: o Explorador de Arquivos iniciado por você continua sendo o Explorador de Arquivos"
-  ja: "オフ: 自分で起動したエクスプローラーはエクスプローラーのままです"
-  ru: "Выкл.: запущенный вами Проводник остается Проводником"
-  fr: "Désactivé : l'Explorateur de fichiers que vous lancez vous-même reste l'Explorateur de fichiers"
-  ko: "끄면 직접 실행한 파일 탐색기는 파일 탐색기로 유지됩니다"
-  th: "ปิด: File Explorer ที่คุณเปิดเองจะยังเป็น File Explorer"
+  en: "Open Arke with Win+E. Some File Explorer shortcuts use the same command."
+  zh-TW: "按 Win+E 開啟 Arke。部分檔案總管捷徑也會開啟 Arke。"
+  zh-CN: "按 Win+E 打开 Arke。部分文件资源管理器快捷方式也会打开 Arke。"
+  de: "Win+E öffnet Arke. Einige Explorer-Verknüpfungen verwenden denselben Befehl."
+  es: "Win+E abre Arke. Algunos accesos directos del Explorador usan el mismo comando."
+  pt-BR: "Win+E abre o Arke. Alguns atalhos do Explorador usam o mesmo comando."
+  ja: "Win+E で Arke を開きます。一部のエクスプローラーのショートカットも同じコマンドを使います。"
+  ru: "Win+E открывает Arke. Некоторые ярлыки Проводника используют ту же команду."
+  fr: "Win+E ouvre Arke. Certains raccourcis de l'Explorateur utilisent la même commande."
+  ko: "Win+E로 Arke를 엽니다. 일부 파일 탐색기 바로 가기도 같은 명령을 사용합니다."
+  th: "กด Win+E เพื่อเปิด Arke ทางลัดของ File Explorer บางรายการใช้คำสั่งเดียวกัน"
+settings.win_e_new_window:
+  en: "Win+E opens a new window"
+  zh-TW: "Win+E 強制開啟新視窗"
+  zh-CN: "Win+E 强制打开新窗口"
+  de: Win+E öffnet ein neues Fenster
+  es: Win+E abre una ventana nueva
+  pt-BR: Win+E abre uma nova janela
+  ja: Win+E で新しいウィンドウを開く
+  ru: "Win+E открывает новое окно"
+  fr: "Win+E ouvre une nouvelle fenêtre"
+  ko: Win+E로 새 창 열기
+  th: Win+E เปิดหน้าต่างใหม่
+settings.win_e_new_window_desc:
+  en: "Open a new window instead of a tab, even in Single window mode"
+  zh-TW: "即使使用單一視窗，也開啟新視窗而非分頁"
+  zh-CN: "即使使用单一窗口，也打开新窗口而非标签页"
+  de: "Öffnet auch im Einzelnen Fenster ein neues Fenster statt einer Registerkarte"
+  es: "Abre una ventana nueva en lugar de una pestaña, incluso en modo de ventana única"
+  pt-BR: "Abre uma nova janela em vez de uma guia, mesmo no modo de janela única"
+  ja: "シングル ウィンドウでもタブではなく新しいウィンドウを開く"
+  ru: "Открывает новое окно вместо вкладки даже в режиме одного окна"
+  fr: "Ouvre une nouvelle fenêtre au lieu d'un onglet, même en mode fenêtre unique"
+  ko: "단일 창 모드에서도 탭 대신 새 창 열기"
+  th: "เปิดหน้าต่างใหม่แทนแท็บ แม้ใช้โหมดหน้าต่างเดียว"
 settings.nav_scope:
   en: "Back and forward"
   zh-TW: "上一頁／下一頁"

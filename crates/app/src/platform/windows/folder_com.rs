@@ -346,7 +346,7 @@ fn open(
             hand_to_explorer(name, id);
             return;
         }
-        Route::Arke(Target::Home) => (None, None),
+        Route::Arke(Target::Home) => (None, Some(Page::Home)),
         Route::Arke(Target::RecycleBin) => (None, Some(Page::RecycleBin)),
         // A drive Arke handed to File Explorer (a blank disc it burns, #470) stays there.
         Route::Arke(Target::Folder(path))

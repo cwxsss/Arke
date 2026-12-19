@@ -74,6 +74,16 @@ fn open(
 }
 
 impl Registry for UserRegistry {
+    fn inherited_verb(&self, shell: &str) -> Option<String> {
+        MACHINE.read(shell, "").ok().flatten()?.as_sz()
+    }
+
+    fn associations_changed(&self) {
+        use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify};
+        // SAFETY: the association change event takes no items.
+        unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
+    }
+
     fn read(&self, key: &str, value: &str) -> Result<Option<RegValue>, Error> {
         USER.read(key, value)
     }

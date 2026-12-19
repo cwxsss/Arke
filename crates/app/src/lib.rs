@@ -14,7 +14,7 @@
 //!   arke --quit                 quit the resident process
 //!   arke --api <json>           an integration API request; prints the JSON reply (see `api.rs`
 //!                               and `docs/integration.md`)
-//!   arke --home                 what Win+E runs while "Open folders in Arke" is on: opens a window
+//!   arke --home                 the Win+E shell command: open a window or tab
 //!                               like starting Arke (Settings › "New windows open to")
 //!   arke --search <text>        a new window searching the whole computer for <text>
 //!   arke --restore-explorer     undo the folder handler registration and turn the setting off
@@ -284,6 +284,7 @@ pub fn run() -> std::process::ExitCode {
             // does, where Settings › "New windows open to" says (last tabs included) (#73).
             arke_core::takeover::Route::Arke(Target::Home) => {
                 args.path = None;
+                args.page = Some(Page::Home);
             }
             arke_core::takeover::Route::Arke(Target::RecycleBin) => {
                 args.path = None;
@@ -491,7 +492,9 @@ fn app_main(mut args: Args) {
         .window_bench()
         .map(|mode| Bench::new(mode, args.bench_out));
     let start_path = args.path;
-    let start_page = args.page;
+    // --home identifies Win+E to the resident copy. A cold start already creates a window
+    // at the configured start location, including a restored session.
+    let start_page = args.page.filter(|page| *page != Page::Home);
     let start_new_window = args.new_window;
     let start_search = args.search;
     let resident = listener.is_some();

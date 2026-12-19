@@ -22,6 +22,26 @@ fn next_early_mark() -> u64 {
 }
 
 impl Workspace {
+    /// Win+E explicitly creates a tab in single-window mode, even when the start
+    /// location is already shown. Ordinary launches and "Show in folder" still reuse it.
+    pub(crate) fn open_start_tab(
+        &mut self,
+        target: arke_core::takeover::Target,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use arke_core::takeover::Target;
+        match target {
+            Target::Home => self.open_home_tab(window, cx),
+            Target::Folder(path) => self.open_tab(path, self.tabs.len(), true, window, cx),
+            Target::RecycleBin => self.open_recycle(true, window, cx),
+        }
+        // The shell command can be acknowledged before the restored window draws again.
+        // Publish the new tab now, even if the window was hidden or minimized.
+        self.publish_api_state(window, cx);
+        window.refresh();
+    }
+
     /// A folder or the Recycle Bin another program asked Arke to show, in this window (#11). A tab
     /// already showing the folder is reused (repeated "Show in folder" from a browser's downloads
     /// shouldn't pile up tabs); otherwise a new tab opens at the end. `select` is selected there.

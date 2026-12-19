@@ -128,11 +128,6 @@ pub(crate) mod takeover {
         false
     }
 
-    /// What [`key_skips_handler`] read: nothing here.
-    pub(crate) fn key_skips_handler_details() -> String {
-        "no such key here".to_owned()
-    }
-
     /// Whether the "open the file manager" key is to open Arke: nothing follows it here.
     pub(crate) fn set_key_wanted(_wanted: bool) {}
 

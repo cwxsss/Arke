@@ -4,13 +4,13 @@
 //! Arke, and file type names.
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use gpui::App;
 
 use crate::explorer::Services;
 use crate::global_search::GlobalSearch;
-use crate::open_request::{answer_taken_over, note_open_by, open_fresh};
+use crate::open_request::{answer_taken_over, note_open_by, open_win_e};
 use crate::{
     child_hosts, drive_check, explorer, media, menu_rows, paths, platform, remote_shell, settings,
     theme, update, update_route, workspace,
@@ -247,99 +247,48 @@ pub(crate) fn follow_takeover_setting(
         .detach();
 }
 
-/// "Win+E opens Arke too" on PCs where Windows sends Win+E straight to File Explorer instead of
-/// asking the registration (`platform/src/windows/e_hook.rs`, #34): while the setting is on and Arke stays in the
-/// background, a keyboard hook takes Win+E there. Everywhere else the registration does the job and
-/// no hook runs. Windows can switch that path on or off when Explorer restarts, so it is looked at
-/// again every half minute (one registry read, off the UI thread).
+/// Explorer's direct-launch flag does not detect other file managers intercepting Win+E.
+/// While resident, take the key as soon as it is enabled. The shell registration remains
+/// available for a cold start and when Windows cannot deliver a key to the hook.
 pub(crate) fn follow_win_e_hook(
     store: &gpui::Entity<settings::SettingsStore>,
     services: &Services,
     cx: &mut App,
 ) {
-    use std::cell::{Cell, RefCell};
-    use std::rc::Rc;
-    // `ARKE_WIN_E_HOOK` acts as if Windows sent Win+E straight to File Explorer, so the hook can be
-    // checked end to end on a PC without that (live checks also set `ARKE_NO_FOLDER_HANDLER`).
-    let forced = std::env::var_os("ARKE_WIN_E_HOOK").is_some();
-    if !forced && !platform::takeover::registration_allowed() {
+    if !cfg!(windows)
+        || (std::env::var_os("ARKE_WIN_E_HOOK").is_none()
+            && !platform::takeover::registration_allowed())
+    {
         return;
     }
     let (tx, rx) = flume::bounded::<()>(4);
     let services = services.clone();
     cx.spawn(async move |cx| {
         while rx.recv_async().await.is_ok() {
-            // Logged here rather than in the hook, which must answer Windows at once. Only this
-            // key is ever logged.
             note_open_by("Win+E hook", "took Win+E");
-            // Like starting Arke: where Settings › "New windows open to" says, last tabs
-            // included (#73); in single window mode, a tab there.
-            cx.update(|cx| open_fresh(cx, &services, Instant::now()));
+            cx.update(|cx| open_win_e(cx, &services, Instant::now()));
         }
     })
     .detach();
-    let hook: Rc<RefCell<Option<platform::takeover::KeyHook>>> = Rc::default();
-    // `None` until first read, so the first answer is logged as well as each change: a report
-    // then says which way Win+E was meant to go even where the hook never ran (#1384).
-    let direct_launch = Rc::new(Cell::new(None::<bool>));
-    let apply = {
-        let direct_launch = Rc::clone(&direct_launch);
-        move |store: &settings::SettingsStore| {
-            // Before settings load the values are defaults.
-            if !store.loaded {
-                return;
-            }
-            let s = &store.settings;
-            let on = s.open_folders_in_arke && s.win_e_opens_arke && s.keep_running;
-            // The platform logs a File Explorer at Home or This PC with no hook running only
-            // while Win+E is to open Arke.
-            platform::takeover::set_key_wanted(on);
-            let wanted = on && direct_launch.get() == Some(true);
-            let mut hook = hook.borrow_mut();
-            if wanted && hook.is_none() {
-                *hook = platform::takeover::KeyHook::start(tx.clone());
-            } else if !wanted && hook.is_some() {
-                *hook = None;
+    let mut hook = None;
+    let mut apply = move |store: &settings::SettingsStore| {
+        if !store.loaded {
+            return;
+        }
+        let wanted = store.settings.win_e_opens_arke && store.settings.keep_running;
+        platform::takeover::set_key_wanted(wanted);
+        if !wanted {
+            hook = None;
+        } else if hook.is_none() {
+            hook = platform::takeover::KeyHook::start(tx.clone());
+            if hook.is_none() {
+                log::warn!("Win+E: could not start keyboard hook, relying on shell registration");
             }
         }
     };
-    let apply = Rc::new(apply);
-    {
-        let apply = Rc::clone(&apply);
-        cx.observe(store, move |store, cx| apply(store.read(cx)))
-            .detach();
-    }
-    let store = store.downgrade();
-    cx.spawn(async move |cx| {
-        loop {
-            let before = direct_launch.get();
-            let (active, details) = cx
-                .background_executor()
-                .spawn(async move {
-                    let active = forced || platform::takeover::key_skips_handler();
-                    // What the check read, only when its answer changes: a few registry reads.
-                    let details = (before != Some(active))
-                        .then(platform::takeover::key_skips_handler_details);
-                    (active, details)
-                })
-                .await;
-            direct_launch.set(Some(active));
-            if let Some(details) = details {
-                log::info!(
-                    "Win+E: Windows direct launch {} ({details})",
-                    if active { "on" } else { "off" }
-                );
-            }
-            let Some(store) = store.upgrade() else {
-                return;
-            };
-            cx.update(|cx| apply(store.read(cx)));
-            cx.background_executor()
-                .timer(Duration::from_secs(30))
-                .await;
-        }
-    })
-    .detach();
+    apply(store.read(cx));
+    cx.observe(store, move |store, cx| apply(store.read(cx)))
+        .detach();
 }
 
 /// Keep the taskbar jump list in sync with pinned and recent folders. One background thread handles

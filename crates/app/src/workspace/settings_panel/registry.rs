@@ -1414,7 +1414,7 @@ pub(super) static ROWS: &[Row] = &[
     Row::new(
         (P::Integration, G::WindowsShell, 10),
         "takeover",
-        "settings.takeover",
+        "settings.default_file_manager",
         startup::takeover,
     )
     .words(&["file explorer", "default"])
@@ -1426,11 +1426,20 @@ pub(super) static ROWS: &[Row] = &[
         "settings.win_e",
         startup::win_e,
     )
-    .sub()
     .windows()
     // A key and an icon only Windows has.
     .when(|_| cfg!(windows))
     .holds(on_off!(win_e_opens_arke)),
+    Row::new(
+        (P::Integration, G::WindowsShell, 24),
+        "win-e-new-window",
+        "settings.win_e_new_window",
+        startup::win_e_new_window,
+    )
+    .sub()
+    .windows()
+    .when(|_| cfg!(windows))
+    .holds(on_off!(win_e_new_window)),
     Row::new(
         (P::Integration, G::WindowsShell, 25),
         "save-bar",
@@ -1843,6 +1852,7 @@ mod tests {
         let s = Settings {
             open_folders_in_arke: !defaults.open_folders_in_arke,
             win_e_opens_arke: !defaults.win_e_opens_arke,
+            win_e_new_window: !defaults.win_e_new_window,
             start_menu: !defaults.start_menu,
             autostart: !defaults.autostart,
             keep_running: !defaults.keep_running,
@@ -1853,7 +1863,7 @@ mod tests {
         assert_eq!(keys(changed(&s, None)), ["show-hidden"]);
         assert_eq!(
             keys(changed(&s, Some(PageId::Integration))),
-            ["takeover", "win-e", "start-menu"]
+            ["takeover", "win-e", "win-e-new-window", "start-menu"]
         );
     }
 
