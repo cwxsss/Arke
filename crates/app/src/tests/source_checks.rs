@@ -284,6 +284,9 @@ const STAYS_LOCAL: &[&str] = &[
     // The open menu's rows as a screen reader is told them, never drawn: the menu draws its
     // rows with MenuRow in its own window.
     "workspace/sidebar/menu.rs told_menu_rows",
+    // A top-bar favorite doubles as an inline rename field and a reorder target with
+    // insertion marks. Its middle and right clicks also have separate actions.
+    "workspace/sidebar/favorites.rs top_favorite_button",
     // The list's check boxes show only on hover or while something is checked, inside the
     // row's own hit area (the row takes the click); Checkbox draws a box that is always there.
     "explorer/checks.rs item_checkbox",
@@ -876,9 +879,9 @@ const DROPS: &[(&str, usize, usize, &str)] = &[
     ("workspace/sidebar.rs", 0, 1, "the shelf"),
     (
         "workspace/sidebar/favorites.rs",
-        3,
-        3,
-        "a favorite's folder, the gaps between favorites, the Recycle Bin; favorites reordered",
+        5,
+        4,
+        "favorite folders, gaps, Recycle Bin and top bar; reorder in the sidebar or on a bar item or its trailing space",
     ),
     (
         "workspace/sidebar/layout.rs",
