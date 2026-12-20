@@ -3539,7 +3539,7 @@ mod tests {
         assert_eq!(s.pin(&folder, &[]), PinPlace::AsList);
         assert_eq!(s.pin(&listed, &[]), PinPlace::Already);
         assert_eq!(s.pin(&tile, &[]), PinPlace::Already);
-        assert_eq!(s.tiles(&[]), [tile.clone()]);
+        assert_eq!(s.tiles(&[]), std::slice::from_ref(&tile));
         assert_eq!(s.pinned, [listed.clone(), folder.clone()]);
 
         // Returning favorites to the sidebar keeps its normal fill-the-tiles behavior.

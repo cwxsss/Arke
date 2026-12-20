@@ -350,7 +350,7 @@ fn top_favorites_add_from_a_folder_menu_keeps_the_existing_order(cx: &mut TestAp
 fn folders_dropped_on_top_favorites_are_added_at_the_right(cx: &mut TestAppContext) {
     let (_ws, view, cx) = open_with_folders(cx);
     change(cx, |st| {
-        st.favorites = Some(vec![PathBuf::from(r"C:\seed")])
+        st.favorites = Some(vec![PathBuf::from(r"C:\seed")]);
     });
     let drop_row = |cx: &mut VisualTestContext, row, target| {
         tab_drag::start_row_drag(cx, &view, row);

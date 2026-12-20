@@ -793,16 +793,109 @@ impl Render for BarFavorite {
             .child(crate::assets::tinted(
                 self.icon,
                 theme::icon(),
-                theme::folder_glyph_color(self.icon).unwrap_or(theme::text_muted()),
+                theme::folder_glyph_color(self.icon).unwrap_or_else(theme::text_muted),
             ))
             .child(bar_label(self.label.clone()))
     }
 }
 
 impl Workspace {
+    fn top_favorite_button(
+        &self,
+        ix: usize,
+        (path, label, icon): (PathBuf, String, Icon),
+        file: bool,
+        selected: bool,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        use crate::workspace::TooltipBelowExt as _;
+        let icon = if file { Icon::PageLine } else { icon };
+        let middle = path.clone();
+        let menu = path.clone();
+        let edit = self.sidebar.read(cx).favorite_rename_box(&path);
+
+        // Inset the highlight without reducing the clickable area or moving the label.
+        let inset = (theme::h_ctl() - theme::h_ctl_sm()) / 2.;
+        let highlight = div()
+            .debug_selector(move || format!("top-favorite-highlight-{ix}"))
+            .absolute()
+            .left_0()
+            .right_0()
+            .top(inset)
+            .bottom(inset)
+            .rounded(theme::r_8())
+            .when(selected, |d| d.bg(theme::signal_tint()))
+            .when(edit.is_none(), |d| {
+                d.group_hover("top-favorite", |style| style.bg(theme::wash_strong()))
+            });
+        let item = div()
+            .id(("top-favorite", ix))
+            .debug_selector(move || format!("top-favorite-{ix}"))
+            .group("top-favorite")
+            .relative()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(theme::s_6())
+            .px(theme::s_8())
+            .h(theme::h_ctl())
+            .child(highlight)
+            .child(
+                svg()
+                    .path(icon.path())
+                    .size(theme::icon())
+                    .flex_none()
+                    .text_color(theme::folder_glyph_color(icon).unwrap_or_else(theme::text_muted)),
+            );
+        if let Some(input) = edit {
+            return item
+                .child(div().w(theme::scaled_px(152.)).child(input))
+                .into_any_element();
+        }
+        let label = SharedString::from(label);
+        let target = path.clone();
+        item.cursor_pointer()
+            .when(!file, |item| {
+                let drag = BarFavorite {
+                    path: path.clone(),
+                    index: ix,
+                    label: label.clone(),
+                    icon,
+                };
+                item.on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()))
+            })
+            .drag_over::<BarFavorite>(move |style, drag, _, _| match ix.cmp(&drag.index) {
+                std::cmp::Ordering::Less => style.border_l_2().border_color(theme::signal()),
+                std::cmp::Ordering::Greater => style.border_r_2().border_color(theme::signal()),
+                std::cmp::Ordering::Equal => style,
+            })
+            .on_drop(cx.listener(move |ws, drag: &BarFavorite, _, cx| {
+                ws.move_bar_favorite(drag, &target, cx);
+            }))
+            .tooltip_below(path.display().to_string())
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, e: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    let items = this.favorite_menu(&menu, cx);
+                    this.open_folder_menu(e.position, items, false, window, cx);
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Middle,
+                cx.listener(move |this, e: &MouseDownEvent, window, cx| {
+                    this.open_middle_clicked(middle.clone(), e.modifiers, window, cx);
+                }),
+            )
+            .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
+                this.open_clicked(path.clone(), e.modifiers(), window, cx);
+            }))
+            .child(bar_label(label))
+            .into_any_element()
+    }
+
     /// Tiles and pinned rows share one strip, with the sidebar's own menus and rename field.
     pub(in crate::workspace) fn top_favorites(&self, cx: &mut Context<Self>) -> AnyElement {
-        use crate::workspace::TooltipBelowExt as _;
         let settings = &SettingsStore::global(cx).read(cx).settings;
         let places = &self.active_view().read(cx).places;
         let entries = header_entries(settings, places, false);
@@ -813,95 +906,8 @@ impl Workspace {
             .enumerate()
             .map(|(ix, (path, label, icon))| {
                 let file = settings.is_favorite_file(&path);
-                let icon = if file { Icon::PageLine } else { icon };
-                let middle = path.clone();
-                let menu = path.clone();
-                let edit = self.sidebar.read(cx).favorite_rename_box(&path);
                 let selected = current.as_ref() == Some(&path);
-                // Inset the highlight without reducing the clickable area or moving the label.
-                let inset = (theme::h_ctl() - theme::h_ctl_sm()) / 2.;
-                let highlight = div()
-                    .debug_selector(move || format!("top-favorite-highlight-{ix}"))
-                    .absolute()
-                    .left_0()
-                    .right_0()
-                    .top(inset)
-                    .bottom(inset)
-                    .rounded(theme::r_8())
-                    .when(selected, |d| d.bg(theme::signal_tint()))
-                    .when(edit.is_none(), |d| {
-                        d.group_hover("top-favorite", |style| style.bg(theme::wash_strong()))
-                    });
-                let item = div()
-                    .id(("top-favorite", ix))
-                    .debug_selector(move || format!("top-favorite-{ix}"))
-                    .group("top-favorite")
-                    .relative()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(theme::s_6())
-                    .px(theme::s_8())
-                    .h(theme::h_ctl())
-                    .child(highlight)
-                    .child(
-                        svg()
-                            .path(icon.path())
-                            .size(theme::icon())
-                            .flex_none()
-                            .text_color(
-                                theme::folder_glyph_color(icon).unwrap_or(theme::text_muted()),
-                            ),
-                    );
-                if let Some(input) = edit {
-                    return item
-                        .child(div().w(theme::scaled_px(152.)).child(input))
-                        .into_any_element();
-                }
-                let label = SharedString::from(label);
-                let target = path.clone();
-                item.cursor_pointer()
-                    .when(!file, |item| {
-                        let drag = BarFavorite {
-                            path: path.clone(),
-                            index: ix,
-                            label: label.clone(),
-                            icon,
-                        };
-                        item.on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()))
-                    })
-                    .drag_over::<BarFavorite>(move |style, drag, _, _| match ix.cmp(&drag.index) {
-                        std::cmp::Ordering::Less => {
-                            style.border_l_2().border_color(theme::signal())
-                        }
-                        std::cmp::Ordering::Greater => {
-                            style.border_r_2().border_color(theme::signal())
-                        }
-                        std::cmp::Ordering::Equal => style,
-                    })
-                    .on_drop(cx.listener(move |ws, drag: &BarFavorite, _, cx| {
-                        ws.move_bar_favorite(drag, &target, cx);
-                    }))
-                    .tooltip_below(path.display().to_string())
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |this, e: &MouseDownEvent, window, cx| {
-                            cx.stop_propagation();
-                            let items = this.favorite_menu(&menu, cx);
-                            this.open_folder_menu(e.position, items, false, window, cx);
-                        }),
-                    )
-                    .on_mouse_down(
-                        MouseButton::Middle,
-                        cx.listener(move |this, e: &MouseDownEvent, window, cx| {
-                            this.open_middle_clicked(middle.clone(), e.modifiers, window, cx);
-                        }),
-                    )
-                    .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
-                        this.open_clicked(path.clone(), e.modifiers(), window, cx);
-                    }))
-                    .child(bar_label(label))
-                    .into_any_element()
+                self.top_favorite_button(ix, (path, label, icon), file, selected, cx)
             });
         let strip = div()
             .id("top-favorites")
