@@ -47,8 +47,7 @@ pub(crate) enum PinPlace {
     Tiles,
     /// Tiles were full, so it went to the list below.
     List,
-    /// Every favorite is shown as a list (`Settings::favorites_in_list`), so it joined the list
-    /// too, as the user chose: nothing to tell.
+    /// The list is part of the chosen layout (all rows, or one top bar). No overflow notice.
     AsList,
     /// Already pinned; nothing changed.
     Already,
@@ -1777,14 +1776,14 @@ impl Settings {
         self.pinned.iter().any(|p| p == path) || self.tiles(places).iter().any(|p| p == path)
     }
 
-    /// Pins to the tiles if there is room, otherwise to the list. Already pinned folders stay put. Returns where it went.
-    /// With every favorite shown as a list ([`Self::favorites_in_list`]) it joins the list, which
-    /// stays the way the user chose.
+    /// The top bar draws tiles followed by the list as one row. Once the list has entries,
+    /// filling a free tile would put a new favorite before them. The sidebar still fills tiles first.
     pub(crate) fn pin(&mut self, path: &Path, places: &[crate::shell::Place]) -> PinPlace {
-        if self.is_pinned(path, places) {
+        if crate::quick_access::is_favorite(self, path, places) {
             return PinPlace::Already;
         }
-        if self.favorites_in_list() {
+        let one_row = self.favorites_top || self.favorites_in_list();
+        if one_row && !self.pinned.is_empty() {
             self.pinned.push(path.to_path_buf());
             return PinPlace::AsList;
         }
@@ -1795,7 +1794,11 @@ impl Settings {
             PinPlace::Tiles
         } else {
             self.pinned.push(path.to_path_buf());
-            PinPlace::List
+            if self.favorites_top {
+                PinPlace::AsList
+            } else {
+                PinPlace::List
+            }
         }
     }
 
@@ -3520,6 +3523,31 @@ mod tests {
             Err(BackupError::NotJson(_))
         ));
         assert!(matches!(parse_export(b"[1, 2]"), Err(BackupError::NotArke)));
+    }
+
+    #[test]
+    fn top_bar_pins_follow_existing_tiles_and_list_without_reordering() {
+        let tile = PathBuf::from(r"C:\tile");
+        let listed = PathBuf::from(r"C:\listed");
+        let folder = PathBuf::from(r"C:\folder");
+        let mut s = Settings {
+            favorites_top: true,
+            favorites: Some(vec![tile.clone()]),
+            pinned: vec![listed.clone()],
+            ..Settings::default()
+        };
+        assert_eq!(s.pin(&folder, &[]), PinPlace::AsList);
+        assert_eq!(s.pin(&listed, &[]), PinPlace::Already);
+        assert_eq!(s.pin(&tile, &[]), PinPlace::Already);
+        assert_eq!(s.tiles(&[]), [tile.clone()]);
+        assert_eq!(s.pinned, [listed.clone(), folder.clone()]);
+
+        // Returning favorites to the sidebar keeps its normal fill-the-tiles behavior.
+        s.favorites_top = false;
+        let next = PathBuf::from(r"C:\next");
+        assert_eq!(s.pin(&next, &[]), PinPlace::Tiles);
+        assert_eq!(s.tiles(&[]), [tile, next]);
+        assert_eq!(s.pinned, [listed, folder]);
     }
 
     /// Pinning fills the tiles first, then the list. Unpinning works from either. Entries can move

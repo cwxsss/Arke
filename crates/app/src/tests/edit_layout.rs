@@ -125,6 +125,25 @@ fn open(cx: &mut TestAppContext) -> (Entity<Workspace>, Entity<Explorer>, &mut V
     (ws, view, cx)
 }
 
+/// A window with folders in the file list, and the top favorites row enabled.
+fn open_with_folders(
+    cx: &mut TestAppContext,
+) -> (Entity<Workspace>, Entity<Explorer>, &mut VisualTestContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(HERE, vec![dir("a"), dir("b"), file("note.txt", 1)]);
+    fs.insert_dir(r"C:\w\a", Vec::new());
+    fs.insert_dir(r"C:\w\b", Vec::new());
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), HERE);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(HERE));
+    cx.simulate_resize(size(px(1600.), px(900.)));
+    change(cx, |st| {
+        st.layout_tip_seen = true;
+        st.favorites_top = true;
+    });
+    (ws, view, cx)
+}
+
 /// Selects the first file alone: Open, Cut, Copy, Rename and Delete show in the bar.
 fn select_one(cx: &mut VisualTestContext, view: &Entity<Explorer>) {
     view.update(cx, |v, cx| {
@@ -298,6 +317,108 @@ fn top_favorites_opens_the_pin_the_home_destination_and_custom_tab(cx: &mut Test
     let other = ws.update(cx, |ws, _| ws.active_view().clone());
     assert_ne!(view.entity_id(), other.entity_id());
     wait_until(cx, &other, "new tab folder", loaded(r"C:\new"));
+}
+
+/// A folder added from the file-list menu is appended after the existing top-bar favorites,
+/// including when the favorites already span tiles and the list.
+#[gpui::test]
+fn top_favorites_add_from_a_folder_menu_keeps_the_existing_order(cx: &mut TestAppContext) {
+    let (_ws, view, cx) = open_with_folders(cx);
+    change(cx, |st| {
+        st.favorites = Some(vec![PathBuf::from(r"C:\seed-tile")]);
+        st.pinned = vec![PathBuf::from(r"C:\seed-list")];
+    });
+    right_click(&view, cx, Some(0));
+    run_command(&view, cx, MenuCommand::TogglePin);
+    settle(cx);
+    let settings = current(cx);
+    assert_eq!(settings.tiles(&[]), [PathBuf::from(r"C:\seed-tile")]);
+    assert_eq!(
+        settings.pinned,
+        [PathBuf::from(r"C:\seed-list"), PathBuf::from(r"C:\w\a")]
+    );
+    for ix in 0..3 {
+        assert!(drawn(cx, &format!("top-favorite-{ix}")));
+    }
+    assert!(bounds(cx, "top-favorite-0").right() <= bounds(cx, "top-favorite-1").left());
+    assert!(bounds(cx, "top-favorite-1").right() <= bounds(cx, "top-favorite-2").left());
+}
+
+/// Dropping a folder on an existing top-bar favorite or on the row's trailing gap appends it to
+/// the favorites. The source folder stays in the file list, so the drag is an add operation.
+#[gpui::test]
+fn folders_dropped_on_top_favorites_are_added_at_the_right(cx: &mut TestAppContext) {
+    let (_ws, view, cx) = open_with_folders(cx);
+    change(cx, |st| {
+        st.favorites = Some(vec![PathBuf::from(r"C:\seed")])
+    });
+    let drop_row = |cx: &mut VisualTestContext, row, target| {
+        tab_drag::start_row_drag(cx, &view, row);
+        let to = bounds(cx, target).center();
+        tab_drag::move_to(cx, to);
+        tab_drag::release_at(cx, to, Modifiers::none());
+        settle(cx);
+    };
+    drop_row(cx, 0, "top-favorite-0");
+    let paths = |cx: &mut VisualTestContext| {
+        let settings = current(cx);
+        let mut all = settings.tiles(&[]);
+        all.extend(settings.pinned);
+        all
+    };
+    let seed = PathBuf::from(r"C:\seed");
+    let a = PathBuf::from(r"C:\w\a");
+    assert_eq!(paths(cx), [seed.clone(), a.clone()]);
+    assert!(drawn(cx, "row-0"), "the source folder remains in the list");
+    assert!(
+        drawn(cx, "top-favorite-1"),
+        "the appended favorite is visible"
+    );
+
+    drop_row(cx, 1, "top-favorites");
+    drop_row(cx, 0, "top-favorites");
+    drop_row(cx, 2, "top-favorites");
+    assert_eq!(paths(cx), [seed, a, PathBuf::from(r"C:\w\b")]);
+    assert!(drawn(cx, "top-favorite-2"), "a blank-row drop appends too");
+    change(cx, |st| {
+        st.favorites = Some(Vec::new());
+        st.pinned.clear();
+    });
+    drop_row(cx, 0, "top-favorites");
+    assert_eq!(paths(cx), [PathBuf::from(r"C:\w\a")]);
+}
+
+#[gpui::test]
+fn sorting_top_favorites_crosses_tiles_and_rows_and_can_be_cancelled(cx: &mut TestAppContext) {
+    let (_ws, _view, cx) = open(cx);
+    change(cx, |st| {
+        st.favorites_top = true;
+        st.favorites = Some(vec![PathBuf::from(r"C:\a")]);
+        st.pinned = vec![PathBuf::from(r"C:\b"), PathBuf::from(r"C:\c")];
+    });
+    let order = |cx: &mut VisualTestContext| {
+        let s = current(cx);
+        s.tiles(&[]).into_iter().chain(s.pinned).collect::<Vec<_>>()
+    };
+    let before = order(cx);
+    drag(cx, "top-favorite-2", "top-favorite-0");
+    assert_eq!(
+        order(cx),
+        [before[2].clone(), before[0].clone(), before[1].clone()]
+    );
+    drag(cx, "top-favorite-0", "top-favorites");
+    assert_eq!(order(cx), before);
+    drag(cx, "top-favorite-0", "top-favorite-1");
+    assert_eq!(
+        order(cx),
+        [before[1].clone(), before[0].clone(), before[2].clone()]
+    );
+    let sorted = order(cx);
+    let at = hold(cx, "top-favorite-2", "top-favorite-0");
+    cx.simulate_keystrokes("escape");
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    settle(cx);
+    assert_eq!(order(cx), sorted);
 }
 
 /// Opened from a button's "Edit layout…", the editor lies over the window as it is: the panes,

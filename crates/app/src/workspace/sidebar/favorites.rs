@@ -24,7 +24,7 @@ use crate::explorer::{Added, DropPlace, Edges, Look, TakesDrops as _};
 use crate::settings::{PinSlot, SettingsStore, SidebarSection};
 use crate::shell::{KnownFolder, Place, PlaceKind};
 use crate::text_input::{InputEvent, TextInput};
-use crate::theme;
+use crate::theme::{self, UiFont as _};
 use crate::workspace::pindrop::{self, PinArea, PinDrops as _};
 use crate::workspace::tabdrag::PlaceRow;
 use crate::workspace::{DraggedTab, Workspace};
@@ -757,6 +757,48 @@ fn named(
         .collect()
 }
 
+/// A bar drag only changes order on drop. Unlike a sidebar pin, releasing it outside the
+/// bar never removes the favorite.
+#[derive(Clone)]
+struct BarFavorite {
+    path: PathBuf,
+    index: usize,
+    label: SharedString,
+    icon: Icon,
+}
+
+fn bar_label(label: SharedString) -> gpui::Div {
+    div()
+        .max_w(theme::scaled_px(168.))
+        .whitespace_nowrap()
+        .overflow_hidden()
+        .text_ellipsis()
+        .child(label)
+}
+
+impl Render for BarFavorite {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .ui_font()
+            .flex()
+            .items_center()
+            .gap(theme::s_6())
+            .px(theme::s_8())
+            .h(theme::h_ctl())
+            .rounded(theme::r_8())
+            .bg(theme::overlay())
+            .shadow(theme::elev_float())
+            .text_size(theme::fs_13())
+            .text_color(theme::text())
+            .child(crate::assets::tinted(
+                self.icon,
+                theme::icon(),
+                theme::folder_glyph_color(self.icon).unwrap_or(theme::text_muted()),
+            ))
+            .child(bar_label(self.label.clone()))
+    }
+}
+
 impl Workspace {
     /// Tiles and pinned rows share one strip, with the sidebar's own menus and rename field.
     pub(in crate::workspace) fn top_favorites(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -764,16 +806,14 @@ impl Workspace {
         let settings = &SettingsStore::global(cx).read(cx).settings;
         let places = &self.active_view().read(cx).places;
         let entries = header_entries(settings, places, false);
+        let last = entries.last().map(|(path, _, _)| path.clone());
         let current = self.sidebar.read(cx).here(cx);
         let buttons = entries
             .into_iter()
             .enumerate()
             .map(|(ix, (path, label, icon))| {
-                let icon = if settings.is_favorite_file(&path) {
-                    Icon::PageLine
-                } else {
-                    icon
-                };
+                let file = settings.is_favorite_file(&path);
+                let icon = if file { Icon::PageLine } else { icon };
                 let middle = path.clone();
                 let menu = path.clone();
                 let edit = self.sidebar.read(cx).favorite_rename_box(&path);
@@ -818,7 +858,30 @@ impl Workspace {
                         .child(div().w(theme::scaled_px(152.)).child(input))
                         .into_any_element();
                 }
+                let label = SharedString::from(label);
+                let target = path.clone();
                 item.cursor_pointer()
+                    .when(!file, |item| {
+                        let drag = BarFavorite {
+                            path: path.clone(),
+                            index: ix,
+                            label: label.clone(),
+                            icon,
+                        };
+                        item.on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()))
+                    })
+                    .drag_over::<BarFavorite>(move |style, drag, _, _| match ix.cmp(&drag.index) {
+                        std::cmp::Ordering::Less => {
+                            style.border_l_2().border_color(theme::signal())
+                        }
+                        std::cmp::Ordering::Greater => {
+                            style.border_r_2().border_color(theme::signal())
+                        }
+                        std::cmp::Ordering::Equal => style,
+                    })
+                    .on_drop(cx.listener(move |ws, drag: &BarFavorite, _, cx| {
+                        ws.move_bar_favorite(drag, &target, cx);
+                    }))
                     .tooltip_below(path.display().to_string())
                     .on_mouse_down(
                         MouseButton::Right,
@@ -837,14 +900,7 @@ impl Workspace {
                     .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
                         this.open_clicked(path.clone(), e.modifiers(), window, cx);
                     }))
-                    .child(
-                        div()
-                            .max_w(theme::scaled_px(168.))
-                            .whitespace_nowrap()
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .child(label),
-                    )
+                    .child(bar_label(label))
                     .into_any_element()
             });
         let strip = div()
@@ -857,7 +913,23 @@ impl Workspace {
             .overflow_x_scroll()
             .h_full()
             .text_size(theme::fs_13())
-            .children(buttons);
+            .rounded(theme::r_8())
+            .drop_target(Self::top_favorites_drop_place(cx.entity().downgrade()))
+            .children(buttons)
+            .when_some(last, |strip, last| {
+                strip.child(
+                    div()
+                        .id("top-favorites-end")
+                        .h_full()
+                        .flex_1()
+                        .drag_over::<BarFavorite>(|s, _, _, _| {
+                            s.border_l_2().border_color(theme::signal())
+                        })
+                        .on_drop(cx.listener(move |ws, drag: &BarFavorite, _, cx| {
+                            ws.move_bar_favorite(drag, &last, cx);
+                        })),
+                )
+            });
         div()
             .flex()
             .flex_1()
@@ -870,6 +942,57 @@ impl Workspace {
             )
             .child(strip)
             .into_any_element()
+    }
+
+    /// Resolve the visible button back to its actual tile or list slot. Desktop, Downloads
+    /// and Documents may be interleaved with the buttons but are shown in the sidebar.
+    fn move_bar_favorite(&mut self, drag: &BarFavorite, target: &Path, cx: &mut Context<Self>) {
+        if drag.path == target {
+            return;
+        }
+        let settings = &SettingsStore::global(cx).read(cx).settings;
+        let tiles = settings.tiles(&self.active_view().read(cx).places);
+        let position = |p: &Path| {
+            tiles
+                .iter()
+                .chain(&settings.pinned)
+                .position(|item| item == p)
+        };
+        let (Some(from), Some(to)) = (position(&drag.path), position(target)) else {
+            return;
+        };
+        let at = to + usize::from(from < to);
+        let slot = if to < tiles.len() {
+            PinSlot::Tile(at)
+        } else {
+            PinSlot::List(at - tiles.len())
+        };
+        self.pin_paths(std::slice::from_ref(&drag.path), slot, cx);
+    }
+
+    /// The whole strip, including existing buttons, adds references. A button is never a
+    /// destination for a file transfer. Repeated drops leave existing favorites in place.
+    fn top_favorites_drop_place(ws: gpui::WeakEntity<Self>) -> DropPlace {
+        DropPlace::new(DropTarget::FavoritesGap, Self::tab_target(&ws))
+            .key("top-favorites")
+            .on_add(move |added, _, cx| {
+                let Added::Favorites { folders, .. } = added else {
+                    return;
+                };
+                let Some(ws) = ws.upgrade() else { return };
+                pindrop::clear(cx);
+                let places = Arc::clone(&ws.read(cx).active_view().read(cx).places);
+                SettingsStore::global(cx).update(cx, |store, cx| {
+                    store.update(
+                        |settings| {
+                            for path in folders {
+                                settings.pin(&path, &places);
+                            }
+                        },
+                        cx,
+                    );
+                });
+            })
     }
 
     /// The favorite at `path`, item `ix` of the tiles (`tile`) or of the list, as a place that

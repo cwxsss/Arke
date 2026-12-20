@@ -619,6 +619,46 @@ fn folders_from_explorer_dropped_on_the_favorites_are_added(cx: &mut TestAppCont
     assert_eq!(favorites(cx).map(|f| f.len()), Some(2));
 }
 
+/// Explorer can drop multiple folders over a button in the top row. An existing favorite
+/// keeps its spot, even if the incoming spelling differs only in case.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows path comparison")]
+fn folders_from_explorer_append_to_top_favorites_without_transferring(cx: &mut TestAppContext) {
+    use crate::explorer::drop_policy::Folders;
+    use crate::workspace::pindrop;
+
+    let fs = FakeFs::new();
+    for dir in [r"C:\f", r"C:\a", r"C:\B", r"C:\one", r"C:\two"] {
+        fs.insert_many(dir, 1);
+    }
+    let shell = Arc::new(FakeShell::default());
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\f");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "f", loaded(r"C:\f"));
+    cx.simulate_resize(size(px(1600.), px(900.)));
+    with_settings(cx, |s| {
+        s.favorites_top = true;
+        s.favorites = Some(vec![p(r"C:\a")]);
+        s.pinned = vec![p(r"C:\b")];
+    });
+    let at = cx.debug_bounds("top-favorite-0").unwrap().center();
+    let paths = [r"C:\one", r"C:\B", r"C:\two"];
+    explorer_drag(cx, &paths, at);
+    let paths = paths.map(p);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while cx.update(|_, cx| pindrop::external_folders(&paths, cx)) != Folders::All {
+        assert!(Instant::now() < deadline, "the drag should be checked");
+        std::thread::sleep(Duration::from_millis(5));
+        explorer_move(cx, at);
+    }
+    cx.simulate_event(FileDropEvent::Submit { position: at });
+    cx.run_until_parked();
+    assert_eq!(favorites(cx), Some(vec![p(r"C:\a")]));
+    let pinned = cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.pinned.clone());
+    assert_eq!(pinned, [p(r"C:\b"), p(r"C:\one"), p(r"C:\two")]);
+    assert!(shell.ops().is_empty());
+}
+
 /// A folder dragged onto the "Pinned" heading goes first in the list; onto the lower edge of a
 /// pinned row, below it.
 #[gpui::test]

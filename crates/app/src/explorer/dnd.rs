@@ -1715,7 +1715,9 @@ fn edge_zone(start: f32, end: f32, at: f32, band: f32) -> Zone {
 fn highlight_style(s: StyleRefinement, highlight: Highlight) -> StyleRefinement {
     match highlight {
         Highlight::Into => into_style(s),
-        Highlight::AddTo => s.bg(theme::signal_wash()),
+        // A standalone favorites strip accepts folders across its entire width. Sidebar
+        // gaps draw their own insertion marks instead (Look::Not).
+        Highlight::AddTo | Highlight::Insert(Insert::Here) => s.bg(theme::signal_wash()),
         Highlight::Off | Highlight::Insert(_) => s,
     }
 }
