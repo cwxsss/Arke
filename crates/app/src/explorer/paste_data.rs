@@ -133,7 +133,7 @@ mod tests {
     fn a_bitmap_becomes_a_png_with_the_same_pixels() {
         let png = png_of_dib(&red_dib()).expect("a plain 24-bit bitmap reads");
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
-        let back = image::load_from_memory(&png)
+        let back = arke_core::thumbs::load_any_image(&png)
             .expect("the PNG decodes")
             .to_rgba8();
         assert_eq!(back.dimensions(), (1, 1));

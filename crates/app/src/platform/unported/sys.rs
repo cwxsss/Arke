@@ -713,12 +713,6 @@ pub(crate) fn memory_use() -> Option<(u64, u64, u64, u64)> {
     None
 }
 
-/// The handles, GDI and USER objects and threads this process holds: not read here.
-#[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.
-pub(crate) fn resource_counts() -> crate::platform::types::ResourceCounts {
-    crate::platform::types::ResourceCounts::default()
-}
-
 /// A crash about to end the process, as the Windows layer reports it (Linux's makes one from what
 /// its signal handler reads, without the stack).
 pub(crate) struct Crash<'a> {

@@ -26,6 +26,8 @@ HSA = "HSA"
 repor = "repor"
 # "png" typed one key at a time in a search test
 pn = "pn"
+# "show" with a letter left out, in a fuzzy filter test
+shw = "shw"
 # EPUB's Open Packaging Format file (content.opf) and the variable holding it
 opf = "opf"
 OPF = "OPF"
@@ -34,6 +36,10 @@ thumbnailers = "thumbnailers"
 Thumbnailers = "Thumbnailers"
 # msghdr's msg_controllen (sendmsg/recvmsg ancillary data, the video host's frames)
 controllen = "controllen"
+# Windows error ERROR_FILENAME_EXCED_RANGE (a path too long), spelled so by Windows
+EXCED = "EXCED"
+# The 8.3 short name the copy engine reports a long folder by (SEGMEN~1)
+SEGMEN = "SEGMEN"
 
 [default.extend-identifiers]
 # "PNGs" is split as PN + Gs
