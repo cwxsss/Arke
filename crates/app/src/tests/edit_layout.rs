@@ -1060,3 +1060,53 @@ fn the_region_names_stay_apart_and_in_the_window(cx: &mut TestAppContext) {
     settle(cx);
     check(cx, "short window");
 }
+
+#[gpui::test]
+fn top_favorite_groups_fold_without_changing_favorite_slots(cx: &mut TestAppContext) {
+    let (_ws, _view, cx) = open(cx);
+    change(cx, |st| {
+        st.favorites_top = true;
+        st.favorites = Some(Vec::new());
+        st.pinned = vec![
+            PathBuf::from(r"C:\a"),
+            PathBuf::from(r"C:\b"),
+            PathBuf::from(r"C:\c"),
+        ];
+        let group = st
+            .add_favorite_group(std::path::Path::new(r"C:\a"))
+            .unwrap();
+        st.move_favorite_to_group(std::path::Path::new(r"C:\c"), Some(&group));
+    });
+    let before = current(cx).pinned;
+    assert!(drawn(cx, "top-favorite-group-0"));
+    assert!(bounds(cx, "top-favorite-2").right() <= bounds(cx, "top-favorite-1").left());
+    click(cx, "top-favorite-group-0");
+    assert!(!drawn(cx, "top-favorite-0") && !drawn(cx, "top-favorite-2"));
+    assert!(drawn(cx, "top-favorite-1"));
+    click(cx, "top-favorite-group-0");
+    assert!(drawn(cx, "top-favorite-0") && drawn(cx, "top-favorite-2"));
+    assert_eq!(current(cx).pinned, before);
+}
+
+#[gpui::test]
+fn grouping_from_the_bar_menu_names_the_group_and_can_be_undone(cx: &mut TestAppContext) {
+    let (_ws, _view, cx) = open(cx);
+    change(cx, |st| {
+        st.favorites_top = true;
+        st.favorites = Some(vec![PathBuf::from(r"C:\pin")]);
+        st.pinned = Vec::new();
+    });
+    side_menus::right_click(cx, "top-favorite-0");
+    side_menus::pick(cx, &t!("sidebar.create_group"));
+    settle(cx);
+    cx.simulate_input("Work");
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    assert_eq!(current(cx).favorite_groups[0].name, "Work");
+    assert!(drawn(cx, "top-favorite-group-0"));
+    side_menus::right_click(cx, "top-favorite-0");
+    side_menus::pick(cx, &t!("sidebar.ungroup"));
+    settle(cx);
+    assert!(current(cx).favorite_groups.is_empty());
+    assert!(drawn(cx, "top-favorite-0"));
+}

@@ -231,6 +231,7 @@ impl Explorer {
                         local_time: &local_time,
                         password: password.as_deref(),
                         workers: archive_workers(shell, &archive_path, &parent),
+                        taken: None,
                     },
                 );
                 drop(password);

@@ -289,6 +289,7 @@ pub(super) fn start_pin_drag(
     let _ = workspace.update(cx, |ws, cx| {
         let settings = &SettingsStore::global(cx).read(cx).settings;
         let origin = super::super::tabdrag::PinSnapshot {
+            groups: settings.favorite_groups.clone(),
             favorites: settings.favorites.clone(),
             pinned: settings.pinned.clone(),
         };
@@ -527,6 +528,7 @@ impl Workspace {
                 |st| {
                     st.favorites = origin.favorites;
                     st.pinned = origin.pinned;
+                    st.favorite_groups = origin.groups;
                 },
                 cx,
             );

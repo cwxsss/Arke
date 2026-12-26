@@ -1368,6 +1368,7 @@ fn folder_menus_match_wherever_the_folder_is(cx: &mut TestAppContext) {
     let tile = with(&[
         "sidebar.remove_favorite",
         "sidebar.move_to_list",
+        "sidebar.create_group",
         "menu.rename",
     ]);
     assert_eq!(menu(cx, "tile-slot-0"), tile, "a tile");
@@ -1376,6 +1377,7 @@ fn folder_menus_match_wherever_the_folder_is(cx: &mut TestAppContext) {
         with(&[
             "sidebar.remove_favorite",
             "sidebar.move_to_tiles",
+            "sidebar.create_group",
             "menu.rename",
         ]),
         "a list row"
@@ -1401,6 +1403,7 @@ fn folder_menus_match_wherever_the_folder_is(cx: &mut TestAppContext) {
         with(&[
             "sidebar.remove_favorite",
             "home.move_to_sidebar_list",
+            "sidebar.create_group",
             "menu.rename",
         ]),
         "a card on Home, which has no list below"

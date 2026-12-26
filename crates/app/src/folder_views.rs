@@ -578,6 +578,7 @@ pub(crate) struct FolderViewStore {
     views: FolderViews,
     /// The file has been read (always true without a file)
     loaded: bool,
+    pending_save: bool,
     /// Bumped by [`Self::clear`], so tabs showing a remembered view go back to the defaults
     resets: u64,
     path: Option<PathBuf>,
@@ -597,6 +598,7 @@ impl FolderViewStore {
         let store = cx.new(|_| Self {
             views: FolderViews::default(),
             loaded: path.is_none(),
+            pending_save: false,
             resets: 0,
             path: path.clone(),
             writer: None,
@@ -610,17 +612,19 @@ impl FolderViewStore {
         let spawned = std::thread::Builder::new()
             .name("folder-views-load".into())
             .spawn(move || {
-                let views = load(&path).unwrap_or_else(|err| {
-                    // Keep the broken file for the user to look at; it is replaced on the next save
-                    log::warn!("{err}");
-                    FolderViews::default()
-                });
-                let _ = tx.send(views);
+                if let Some((value, _)) = crate::json_start::wait(
+                    &path,
+                    |bytes| {
+                        parse(bytes, &path)
+                            .ok()
+                            .map(|folders| FolderViews::from_folders(folders, MAX_FOLDERS))
+                    },
+                    || tx.is_disconnected(),
+                ) {
+                    let _ = tx.send(value);
+                }
             });
         if spawned.is_err() {
-            store.update(cx, |store, cx| {
-                store.finish_loading(FolderViews::default(), cx);
-            });
             return store;
         }
         // Only waiting on the background thread's answer here, never touching the file
@@ -630,7 +634,9 @@ impl FolderViewStore {
         }
         let weak = store.downgrade();
         cx.spawn(async move |cx| {
-            let views = rx.recv_async().await.unwrap_or_default();
+            let Ok(views) = rx.recv_async().await else {
+                return;
+            };
             let _ = weak.update(cx, |store, cx| store.finish_loading(views, cx));
         })
         .detach();
@@ -653,6 +659,9 @@ impl FolderViewStore {
             self.views = loaded;
         }
         self.loaded = true;
+        if std::mem::take(&mut self.pending_save) {
+            self.schedule_save(cx);
+        }
         cx.notify();
     }
 
@@ -697,6 +706,10 @@ impl FolderViewStore {
     }
 
     fn schedule_save(&mut self, cx: &mut Context<Self>) {
+        if !self.loaded {
+            self.pending_save = true;
+            return;
+        }
         if self.path.is_none() {
             return;
         }

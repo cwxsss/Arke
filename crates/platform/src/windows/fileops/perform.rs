@@ -263,6 +263,10 @@ pub(super) fn engine_settled(
         elevate,
     );
     HIDE_PROGRESS.set(false);
+    let is_transfer = matches!(op.op, FileOp::Copy { .. } | FileOp::Move { .. });
+    if !elevate && is_transfer && done.0.is_err() {
+        return super::long_retry::complete(op, done, progress);
+    }
     done
 }
 

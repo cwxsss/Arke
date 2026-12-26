@@ -508,6 +508,7 @@ pub(crate) fn failure_text(failure: &ItemFailure) -> String {
         FailReason::StillBusy => t!("fail.still_busy", name = name),
         FailReason::ReadOnly => t!("fail.read_only", name = name),
         FailReason::PathTooLong => t!("fail.too_long", name = name),
+        FailReason::NameTooLong => t!("fail.name_too_long", name = name),
         FailReason::NoRecycleBin => t!("fail.no_recycle_bin", name = name),
         FailReason::TooBigForBin => t!("fail.too_big_for_bin", name = name),
         FailReason::BadName => t!("fail.bad_name", name = name),
@@ -694,6 +695,7 @@ fn failures_summary_text(summary: &FailureSummary) -> String {
         FailReason::StillBusy => t!("fail.why_still_busy").into_owned(),
         FailReason::ReadOnly => t!("fail.why_read_only").into_owned(),
         FailReason::PathTooLong => t!("fail.why_too_long").into_owned(),
+        FailReason::NameTooLong => t!("fail.why_name_too_long").into_owned(),
         FailReason::NoRecycleBin | FailReason::TooBigForBin => t!("fail.why_no_bin").into_owned(),
         FailReason::BadName | FailReason::BadNameInside => t!("fail.why_bad_name").into_owned(),
         FailReason::DiskFull => t!("fail.why_disk_full").into_owned(),
@@ -777,6 +779,11 @@ impl From<PlatformError> for ShellError {
             PlatformError::VirtualNone => {
                 std::io::Error::other(t!("ops.virtual_none").into_owned()).into()
             }
+            PlatformError::VirtualShort { got, size } => {
+                let [got, size] = [got, size].map(arke_core::format::format_size);
+                let message = t!("ops.virtual_short", got = got, size = size).into_owned();
+                std::io::Error::other(message).into()
+            }
             PlatformError::DropRefused => {
                 std::io::Error::other(t!("ops.drop_refused").into_owned()).into()
             }
@@ -852,14 +859,18 @@ pub(crate) enum KnownFolder {
 /// (a move or recycle cancelled halfway redoes only the items it reached). `None` for operations
 /// that can't be redone (permanent delete).
 pub(crate) fn redo_of(op: &FileOp, undo: &Undo) -> Option<FileOp> {
+    use std::collections::HashSet;
     let done: Vec<PathBuf> = match undo {
         Undo::PutBack(items) => items.iter().map(|i| i.parent.join(&i.name)).collect(),
         Undo::Remove(_) => Vec::new(),
     };
+    // Looked up once per source, in a set: in the list, recycling 20,000 files held the UI thread
+    // for 8 s when it ended (20,000 × 20,000 path comparisons).
+    let reached_set: HashSet<&Path> = done.iter().map(PathBuf::as_path).collect();
     let reached = |sources: &[PathBuf]| -> Vec<PathBuf> {
         let kept: Vec<PathBuf> = sources
             .iter()
-            .filter(|s| done.contains(s))
+            .filter(|s| reached_set.contains(s.as_path()))
             .cloned()
             .collect();
         if kept.is_empty() { done.clone() } else { kept }
@@ -886,7 +897,7 @@ pub(crate) fn redo_of(op: &FileOp, undo: &Undo) -> Option<FileOp> {
         FileOp::RenameMany { items } => {
             let items: Vec<_> = items
                 .iter()
-                .filter(|(path, _)| done.contains(path))
+                .filter(|(path, _)| reached_set.contains(path.as_path()))
                 .cloned()
                 .collect();
             (!items.is_empty()).then_some(FileOp::RenameMany { items })
@@ -894,13 +905,13 @@ pub(crate) fn redo_of(op: &FileOp, undo: &Undo) -> Option<FileOp> {
         // A copy cancelled halfway: copy again the sources whose copies were made (same name),
         // or all of them when the copies were renamed ("x - Copy").
         FileOp::Copy { sources, dest } => {
-            let made: Vec<&std::ffi::OsStr> = match undo {
+            let made: HashSet<&std::ffi::OsStr> = match undo {
                 Undo::Remove(paths) => paths.iter().filter_map(|p| p.file_name()).collect(),
-                Undo::PutBack(_) => Vec::new(),
+                Undo::PutBack(_) => HashSet::new(),
             };
             let kept: Vec<PathBuf> = sources
                 .iter()
-                .filter(|s| s.file_name().is_some_and(|n| made.contains(&n)))
+                .filter(|s| s.file_name().is_some_and(|n| made.contains(n)))
                 .cloned()
                 .collect();
             Some(FileOp::Copy {
@@ -1949,6 +1960,17 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = (program, args);
         Err(ShellError::Unsupported)
     }
+    /// Starts one of the user's custom commands in `dir`. `args` is already quoted by the
+    /// template parser and is passed unchanged to the platform launcher.
+    fn run_command(
+        &self,
+        program: &Path,
+        args: &std::ffi::OsStr,
+        dir: &Path,
+    ) -> Result<(), ShellError> {
+        let _ = (program, args, dir);
+        Err(ShellError::Unsupported)
+    }
     /// Starts `program` (a program, a batch script or a shortcut to one) with `files` as its
     /// arguments, as File Explorer does for files dropped on it (#458). Returns once it has
     /// started. Background thread.
@@ -1984,7 +2006,8 @@ pub(crate) trait Shell: Send + Sync + 'static {
     }
     /// Connects to a share (log in, or map a drive letter). On failure returns a user-facing reason. Background thread.
     /// The password is only used for this call and never persisted to the registry ("Reconnect at sign-in" is not set).
-    fn net_connect(&self, request: &NetConnect) -> Result<(), ShellError> {
+    /// `Ok(Some(code))`: connected, but the credentials could not be remembered (Windows' error).
+    fn net_connect(&self, request: &NetConnect) -> Result<Option<u32>, ShellError> {
         let _ = request;
         Err(ShellError::Unsupported)
     }

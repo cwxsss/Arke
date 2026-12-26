@@ -29,15 +29,6 @@ const FILE_VERSION: u32 = 1;
 /// a little less personal.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum HistoryError {
-    /// The file exists but could not be read.
-    #[error("could not read {}: {source}", .path.display())]
-    Read {
-        /// The file being read.
-        path: PathBuf,
-        /// Underlying error.
-        #[source]
-        source: std::io::Error,
-    },
     /// The file is not a history file.
     #[error("{} is not a search history file: {source}", .path.display())]
     Parse {
@@ -129,18 +120,6 @@ fn parse(bytes: &[u8], path: &Path, now: u64) -> Result<Frecency, HistoryError> 
     Ok(Frecency::from_visits(visits, now))
 }
 
-/// Reads the file; a missing file is an empty history (first run).
-fn load(path: &Path) -> Result<Frecency, HistoryError> {
-    match std::fs::read(path) {
-        Ok(bytes) => parse(&bytes, path, now()),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Frecency::default()),
-        Err(source) => Err(HistoryError::Read {
-            path: path.to_path_buf(),
-            source,
-        }),
-    }
-}
-
 /// Writes through a temporary file and a rename, so a crash halfway never leaves a broken file.
 fn save(path: &Path, file: &StoredFile) -> Result<(), HistoryError> {
     let write_err = |source| HistoryError::Write {
@@ -173,6 +152,7 @@ pub(crate) struct SearchHistory {
     snapshot: Arc<FrecencySnapshot>,
     /// The file has been read (always true without a file).
     loaded: bool,
+    pending_save: bool,
     /// Bumped by [`Self::clear`]: a clear before the file arrived drops what it holds.
     resets: u64,
     path: Option<PathBuf>,
@@ -217,6 +197,7 @@ impl SearchHistory {
             frecency: Frecency::default(),
             snapshot: Arc::default(),
             loaded: path.is_none(),
+            pending_save: false,
             resets: 0,
             path: path.clone(),
             writer: None,
@@ -230,22 +211,22 @@ impl SearchHistory {
         let spawned = std::thread::Builder::new()
             .name("search-history-load".into())
             .spawn(move || {
-                let history = load(&path).unwrap_or_else(|err| {
-                    // The broken file stays for the user to look at; the next save replaces it.
-                    log::warn!("{err}");
-                    Frecency::default()
-                });
-                let _ = tx.send(history);
+                if let Some((value, _)) = crate::json_start::wait(
+                    &path,
+                    |bytes| parse(bytes, &path, now()).ok(),
+                    || tx.is_disconnected(),
+                ) {
+                    let _ = tx.send(value);
+                }
             });
         if spawned.is_err() {
-            store.update(cx, |store, cx| {
-                store.finish_loading(Frecency::default(), cx);
-            });
             return store;
         }
         let weak = store.downgrade();
         cx.spawn(async move |cx| {
-            let history = rx.recv_async().await.unwrap_or_default();
+            let Ok(history) = rx.recv_async().await else {
+                return;
+            };
             let _ = weak.update(cx, |store, cx| store.finish_loading(history, cx));
         })
         .detach();
@@ -277,6 +258,9 @@ impl SearchHistory {
             self.refresh_snapshot();
         }
         self.loaded = true;
+        if std::mem::take(&mut self.pending_save) {
+            self.schedule_save(cx);
+        }
         cx.notify();
     }
 
@@ -312,6 +296,10 @@ impl SearchHistory {
     }
 
     fn schedule_save(&mut self, cx: &mut Context<Self>) {
+        if !self.loaded {
+            self.pending_save = true;
+            return;
+        }
         if self.path.is_none() {
             return;
         }

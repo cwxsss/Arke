@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Where Arke keeps its files: the one place that reads the variables naming the user's folders
 //! for programs, and adds Arke's own folder to them.
 //!
@@ -143,6 +147,21 @@ pub(crate) fn roaming_dir() -> Option<PathBuf> {
 /// Arke's local folder, or the portable `data` folder.
 pub fn local_dir() -> Option<PathBuf> {
     local_dir_in(portable_dir())
+}
+
+/// Every folder Arke keeps its own files in (roaming, local, cache; one `data` folder when
+/// portable), each once: what Arke writes there while it runs is left out of the search index.
+pub fn own_dirs() -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for dir in [roaming_dir(), local_dir(), cache_dir()]
+        .into_iter()
+        .flatten()
+    {
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+    dirs
 }
 
 /// Arke's cache folder, or the portable `data` folder.

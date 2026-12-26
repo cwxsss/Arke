@@ -199,8 +199,8 @@ impl Explorer {
     }
 
     /// A search results header was clicked: sort by that column, flip it, or (a third click) go
-    /// back to relevance. The results on screen are reordered without searching again, and the
-    /// cursor stays on its hit.
+    /// back to relevance. The results on screen are reordered without searching again (unless "this
+    /// PC" found more than it lists, which queries the index again), and the cursor stays on its hit.
     pub(crate) fn click_search_header(
         &mut self,
         column: arke_core::SearchColumn,
@@ -208,6 +208,9 @@ impl Explorer {
     ) {
         self.search.sort = arke_core::SearchSort::after_click(self.search.sort, column);
         let Some(results) = self.search.results.as_mut() else {
+            if self.active_scope() == super::scope::Scope::Computer {
+                self.run_global(cx);
+            }
             cx.notify();
             return;
         };

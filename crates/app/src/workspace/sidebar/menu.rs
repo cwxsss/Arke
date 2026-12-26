@@ -102,6 +102,8 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::MoveToList(_) => Icon::ViewList,
         A::MoveToTiles(_) => Icon::ViewGrid,
         A::HidePlace(_) | A::HideHomePart(_) => Icon::EyeOff,
+        A::MovePlaceEarlier(_) => Icon::ArrowUp,
+        A::MovePlaceLater(_) => return None,
         A::RenamePlace(_) | A::RenameFavorite(_) | A::RenameTab(_) => Icon::Rename,
         A::ShelfToHere { is_move: false } => Icon::Copy,
         A::ShelfReveal(_) | A::HistoryJump { .. } | A::TimelineStep { .. } => Icon::Folder,
@@ -133,6 +135,9 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::OpenSettings | A::HomeSettings => Icon::Settings,
         A::SetSidebarPeek(_) => Icon::Sidebar,
         A::ToggleFollow(true) | A::FavoritesAsList(true) => Icon::Check,
+        A::CreateFavoriteGroup(_) | A::MoveFavoriteToGroup { .. } => Icon::Folder,
+        A::RemoveFavoriteGroup(_) => Icon::Close,
+        A::RenameFavoriteGroup(_) => Icon::Rename,
         A::Layout(action) => return action.glyph(),
         // The file list's commands have theirs above. The saved workspaces under "Save tabs as
         // workspace…" are a list of names, set in under its icon.
@@ -218,6 +223,12 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::OpenInSplit(_) => "open_split",
         A::MoreOptions(_) => "more",
         A::HidePlace(_) => "hide_place",
+        A::MovePlaceEarlier(_) => "move_up",
+        A::MovePlaceLater(_) => "move_down",
+        A::CreateFavoriteGroup(_) => "new_group",
+        A::MoveFavoriteToGroup { .. } => "move_group",
+        A::RemoveFavoriteGroup(_) => "remove_group",
+        A::RenameFavoriteGroup(_) => "rename_group",
         A::MapDrive
         | A::PaperItem(_)
         | A::PaperLink(_)
@@ -290,6 +301,12 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::RenamePlace(_)
         | A::RenameFavorite(_)
         | A::HidePlace(_)
+        | A::MovePlaceEarlier(_)
+        | A::MovePlaceLater(_)
+        | A::CreateFavoriteGroup(_)
+        | A::MoveFavoriteToGroup { .. }
+        | A::RemoveFavoriteGroup(_)
+        | A::RenameFavoriteGroup(_)
         | A::HideHomePart(_) => 1,
         // The Recycle Bin row's own commands, a group of their own between opening and the
         // favorites' rows; a recent file's own row, after its properties (in another menu).
@@ -614,6 +631,41 @@ impl Workspace {
                 SidebarAction::MoveToTiles(place.clone()),
             ));
         }
+        if favorite && top {
+            items.push(row(
+                t!("sidebar.create_group"),
+                SidebarAction::CreateFavoriteGroup(place.clone()),
+            ));
+            for group in &settings.favorite_groups {
+                if group.items.contains(&place) {
+                    continue;
+                }
+                items.push(row(
+                    t!("sidebar.join_group", name = group.name.as_str()),
+                    SidebarAction::MoveFavoriteToGroup {
+                        path: place.clone(),
+                        group: Some(group.name.clone()),
+                    },
+                ));
+            }
+            if let Some(group) = settings.favorite_group_name(path) {
+                items.push(row(
+                    t!("sidebar.rename_group"),
+                    SidebarAction::RenameFavoriteGroup(group.to_owned()),
+                ));
+                items.push(row(
+                    t!("sidebar.ungroup"),
+                    SidebarAction::RemoveFavoriteGroup(group.to_owned()),
+                ));
+                items.push(row(
+                    t!("sidebar.leave_group", name = group),
+                    SidebarAction::MoveFavoriteToGroup {
+                        path: place.clone(),
+                        group: None,
+                    },
+                ));
+            }
+        }
         if favorite {
             // The name the favorite shows (#259), not the place's.
             items.push(row(
@@ -633,6 +685,21 @@ impl Workspace {
                 t!("sidebar.hide_place"),
                 SidebarAction::HidePlace(place.clone()),
             ));
+            let ordered = super::tree::visible_peers(places, settings, path);
+            if let Some(at) = ordered.iter().position(|p| p.path == path) {
+                if at > 0 {
+                    items.push(row(
+                        t!("layout.move_up"),
+                        SidebarAction::MovePlaceEarlier(place.clone()),
+                    ));
+                }
+                if at + 1 < ordered.len() {
+                    items.push(row(
+                        t!("layout.move_down"),
+                        SidebarAction::MovePlaceLater(place.clone()),
+                    ));
+                }
+            }
         }
 
         // A drive's or network place's own rows.

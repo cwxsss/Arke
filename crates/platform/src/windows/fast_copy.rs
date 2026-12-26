@@ -86,9 +86,10 @@ use windows::Win32::Storage::FileSystem::{
     COPYFILE2_PROGRESS_CONTINUE, CopyFile2, CreateDirectoryExW, CreateDirectoryW, CreateFileW,
     FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ,
     FILE_SHARE_WRITE, FILE_WRITE_ATTRIBUTES, FIND_FIRST_EX_LARGE_FETCH, FindClose, FindExInfoBasic,
-    FindExSearchNameMatch, FindFirstFileExW, FindNextFileW, GetDiskFreeSpaceExW, GetDriveTypeW,
-    GetVolumeInformationW, GetVolumeNameForVolumeMountPointW, GetVolumePathNameW, OPEN_EXISTING,
-    SetFileAttributesW, SetFileTime, WIN32_FIND_DATAW,
+    FindExSearchNameMatch, FindFirstFileExW, FindFirstStreamW, FindNextFileW, FindNextStreamW,
+    FindStreamInfoStandard, GetDiskFreeSpaceExW, GetDriveTypeW, GetVolumeInformationW,
+    GetVolumeNameForVolumeMountPointW, GetVolumePathNameW, OPEN_EXISTING, SetFileAttributesW,
+    SetFileTime, WIN32_FIND_DATAW, WIN32_FIND_STREAM_DATA,
 };
 use windows::core::{HSTRING, Owned};
 
@@ -169,14 +170,15 @@ pub(crate) struct Copied {
     pub(crate) rest: Vec<(usize, PathBuf)>,
     /// Files and folders that could not be copied.
     pub(crate) failed: Vec<ItemFailure>,
-    /// Files and folders refused with "access denied", for the engine to try.
+    /// Files and folders refused in a way the engine may get past, for it to try.
     pub(crate) denied: Vec<Denied>,
     /// Cancel was pressed: nothing is left to the engine.
     pub(crate) cancelled: bool,
 }
 
-/// A file or folder Windows refused to copy here with "access denied". Nothing is at its target,
-/// and for a folder nothing in it was tried, so the engine can copy it whole.
+/// A file or folder Windows refused to copy here with "access denied", or for extended attributes
+/// its destination doesn't keep. Nothing is at its target, and for a folder nothing in it was
+/// tried, so the engine can copy it whole.
 #[derive(Debug)]
 pub(crate) struct Denied {
     /// Its index among the sources when it is one of them, `None` when it is inside one.
@@ -234,6 +236,67 @@ pub(crate) fn copy_with(
         let _entered = io.enter();
         copy_watched(sources, dest, progress, ssd_only, local, &io)
     })
+}
+
+/// Copies items the Windows engine left because their paths are past `MAX_PATH`, one at a time.
+pub(crate) fn copy_too_long(sources: &[PathBuf], dest: &Path, progress: &OpProgress) -> Copied {
+    let io = IoThreads::default();
+    crate::windows::stuck_io::watch(&progress.cancel, &io, || {
+        let _entered = io.enter();
+        // Long-path retries use the same planner with local items enabled. The planner itself
+        // resolves verbatim paths and keeps the operation single-threaded where required by the
+        // retry caller.
+        if Target::find_long(dest).is_none() {
+            Copied {
+                rest: sources.iter().cloned().enumerate().collect(),
+                ..Copied::default()
+            }
+        } else {
+            copy_watched(sources, dest, progress, false, true, &io)
+        }
+    })
+}
+
+pub(crate) fn keeps_streams(dest: &Path) -> bool {
+    Target::find_with(dest, &mut Volumes::new(false), true).is_some()
+}
+
+pub(crate) fn holds_streams(path: &Path, cancel: &AtomicBool) -> bool {
+    let missed = |path: &Path| {
+        !named_streams(path).is_ok_and(|names| {
+            names
+                .iter()
+                .all(|name| name.eq_ignore_ascii_case("Zone.Identifier"))
+        })
+    };
+    let Some(entry) = find_one(path) else {
+        return true;
+    };
+    if missed(path) {
+        return true;
+    }
+    let mut folders = Vec::new();
+    if entry.is_dir() && !entry.is_link() {
+        folders.push(path.to_path_buf());
+    }
+    while let Some(folder) = folders.pop() {
+        if cancel.load(Ordering::Relaxed) {
+            return true;
+        }
+        let Ok(entries) = list(&folder) else {
+            return true;
+        };
+        for entry in entries.iter().filter(|entry| !entry.is_link()) {
+            let path = folder.join(&entry.name);
+            if missed(&path) {
+                return true;
+            }
+            if entry.is_dir() {
+                folders.push(path);
+            }
+        }
+    }
+    false
 }
 
 /// [`copy_with`], with the threads doing its I/O counted in `io`.
@@ -424,7 +487,7 @@ impl Copied {
 
 /// `path` with 8.3 names (`RUNNER~1`) written out: Windows' engine reports what it made that way,
 /// whatever the destination was given as. Only a path that may hold one is looked up.
-fn long(path: &Path) -> std::borrow::Cow<'_, Path> {
+pub(crate) fn long(path: &Path) -> std::borrow::Cow<'_, Path> {
     if path.to_string_lossy().contains('~') {
         crate::windows::fileops::long_form(path).into()
     } else {
@@ -492,13 +555,34 @@ impl Target {
         if !std::fs::metadata(&real).is_ok_and(|m| m.is_dir()) {
             return None;
         }
+        Self::from_real(real, volumes, true)
+    }
+
+    fn find_long(dest: &Path) -> Option<Self> {
+        Self::find_with(dest, &mut Volumes::new(false), false)
+    }
+
+    fn find_with(dest: &Path, volumes: &mut Volumes, streams: bool) -> Option<Self> {
+        let real = if local_letter(dest) {
+            real_path(dest)?
+        } else if on_share(dest) {
+            real_share_path(dest)?
+        } else {
+            return None;
+        };
+        if !std::fs::metadata(&real).is_ok_and(|m| m.is_dir()) {
+            return None;
+        }
+        Self::from_real(real, volumes, streams)
+    }
+
+    fn from_real(real: PathBuf, volumes: &mut Volumes, streams: bool) -> Option<Self> {
         let volume = volumes.usable(&real)?;
-        if volume.flags & FILE_NAMED_STREAMS == 0 {
+        if streams && volume.flags & FILE_NAMED_STREAMS == 0 {
             return None;
         }
         let root = HSTRING::from(volume.root.as_os_str());
         let mut free = 0u64;
-        // SAFETY: root is NUL-terminated; the out pointer is valid for the call.
         unsafe { GetDiskFreeSpaceExW(&root, Some(&raw mut free), None, None) }.ok()?;
         Some(Self {
             real,
@@ -1165,6 +1249,7 @@ impl Plan {
             failed: Mutex::new(Vec::new()),
             full: AtomicBool::new(false),
             refused: Refused::default(),
+            plain: AtomicUsize::new(0),
         };
         progress.work_done.store(0, Ordering::Relaxed);
         progress.work_in_bytes.store(true, Ordering::Relaxed);
@@ -1189,6 +1274,12 @@ impl Plan {
                 }
             });
         }
+        let plain = state.plain.load(Ordering::Relaxed);
+        if plain > 0 {
+            log::info!(
+                "fast copy: {plain} folders made without their extended attributes, which the destination doesn't keep"
+            );
+        }
         // On a full drive the engine would only fail again.
         let full = state.full.load(Ordering::Relaxed);
         let (mut failed, mut denied) = (Vec::new(), Vec::new());
@@ -1201,13 +1292,14 @@ impl Plan {
         (failed, denied)
     }
 
-    /// What failed, for the engine to try when it was refused with "access denied". Not from WSL:
-    /// the engine can't copy that.
+    /// What failed, for the engine to try when it was refused with "access denied", or for extended
+    /// attributes the destination doesn't keep. Not from WSL: the engine can't copy that.
     fn denied(&self, fail: &Fail, sources: &[PathBuf]) -> Option<Denied> {
         use arke_core::failure::FailReason;
         let item = &self.items[fail.item];
         let given = sources.get(item.index)?;
-        if fail.failure.reason != FailReason::AccessDenied || from_wsl(given) {
+        let refused = fail.failure.reason == FailReason::AccessDenied || fail.no_eas;
+        if !refused || from_wsl(given) {
             return None;
         }
         let inside = fail.src.strip_prefix(&item.src).ok()?;
@@ -1244,7 +1336,10 @@ impl Plan {
             return;
         }
         match create_folder(folder) {
-            Ok(()) => {
+            Ok(made) => {
+                if made == Made::WithoutEas {
+                    state.plain.fetch_add(1, Ordering::Relaxed);
+                }
                 state.ready[at].store(true, Ordering::Relaxed);
                 state.finished(ITEM_WORK);
                 if folder.parent.is_none() {
@@ -1311,6 +1406,8 @@ struct Fail {
     parent: Option<usize>,
     /// Its source, `\\?\`.
     src: PathBuf,
+    /// It was refused for its extended attributes (`refuses_eas`).
+    no_eas: bool,
     failure: ItemFailure,
 }
 
@@ -1324,6 +1421,8 @@ struct State<'a> {
     full: AtomicBool,
     /// Flags the volumes copied between don't take.
     refused: Refused,
+    /// Folders made without their extended attributes, for the log.
+    plain: AtomicUsize,
 }
 
 impl State<'_> {
@@ -1351,7 +1450,7 @@ impl State<'_> {
         }
         let failure = ItemFailure::new(
             arke_core::path::unverbatim(path),
-            arke_core::failure::from_hresult(error.code().0),
+            reason_of(path, error),
             crate::windows::fileops::message(error),
         )
         .with_code(error.code().0.cast_unsigned());
@@ -1359,8 +1458,25 @@ impl State<'_> {
             item,
             parent,
             src: path.to_path_buf(),
+            no_eas: refuses_eas(error),
             failure,
         });
+    }
+}
+
+fn reason_of(path: &Path, error: &windows::core::Error) -> arke_core::failure::FailReason {
+    use arke_core::failure::{FailReason, from_hresult};
+    use windows::Win32::Foundation::ERROR_INVALID_NAME;
+    let reason = from_hresult(error.code().0);
+    let about_length =
+        reason == FailReason::PathTooLong || error.code() == ERROR_INVALID_NAME.to_hresult();
+    let long_name = path
+        .file_name()
+        .is_some_and(|name| name.to_string_lossy().len() > arke_core::path::NAME_MAX);
+    if about_length && long_name {
+        FailReason::NameTooLong
+    } else {
+        reason
     }
 }
 
@@ -1477,16 +1593,26 @@ fn refuse_flags_for_test(dst: &Path, flags: COPYFILE_FLAGS) -> windows::core::Re
 }
 
 /// Makes the copy of `folder`, empty.
-fn create_folder(folder: &Folder) -> windows::core::Result<()> {
+fn create_folder(folder: &Folder) -> windows::core::Result<Made> {
     #[cfg(test)]
     refuse_for_test(&folder.src)?;
-    let src = HSTRING::from(folder.src.as_os_str());
-    let dst = HSTRING::from(folder.dst.as_os_str());
+    let mut made = Made::Whole;
     if folder.attributes & ATTR_REPARSE_POINT == 0 {
-        // SAFETY: both strings are NUL-terminated and outlive the call.
-        return unsafe { CreateDirectoryExW(&src, &dst, None) };
+        match create_like(folder) {
+            Ok(()) => return Ok(Made::Whole),
+            Err(error)
+                if refuses_eas(&error)
+                    && folder.attributes & ATTR_ENCRYPTED == 0
+                    && named_streams(&folder.src).is_ok_and(|names| names.is_empty()) =>
+            {
+                made = Made::WithoutEas;
+            }
+            Err(error) => return Err(error),
+        }
     }
-    // A cloud folder: a plain folder with its attributes.
+    let dst = HSTRING::from(folder.dst.as_os_str());
+    // A cloud folder, or one whose extended attributes stay behind: a plain folder with its
+    // attributes.
     // SAFETY: dst is NUL-terminated and outlives the call.
     unsafe { CreateDirectoryW(&dst, None) }?;
     let kept = folder.attributes & ATTR_KEPT;
@@ -1499,7 +1625,79 @@ fn create_folder(folder: &Folder) -> windows::core::Result<()> {
             );
         }
     }
+    Ok(made)
+}
+
+#[cfg(test)]
+pub(crate) const WITH_EAS: &str = "arke-with-eas";
+
+#[cfg(test)]
+fn refuse_eas_for_test(src: &Path) -> windows::core::Result<()> {
+    if src
+        .file_name()
+        .is_some_and(|name| name.to_string_lossy().contains(WITH_EAS))
+    {
+        return Err(windows::Win32::Foundation::ERROR_EAS_NOT_SUPPORTED
+            .to_hresult()
+            .into());
+    }
     Ok(())
+}
+
+fn refuses_eas(error: &windows::core::Error) -> bool {
+    error.code() == windows::Win32::Foundation::ERROR_EAS_NOT_SUPPORTED.to_hresult()
+}
+
+fn named_streams(path: &Path) -> windows::core::Result<Vec<String>> {
+    use windows::Win32::Foundation::{ERROR_HANDLE_EOF, ERROR_INVALID_PARAMETER};
+    let wide = HSTRING::from(path.as_os_str());
+    let mut data = WIN32_FIND_STREAM_DATA::default();
+    let first =
+        unsafe { FindFirstStreamW(&wide, FindStreamInfoStandard, (&raw mut data).cast(), None) };
+    let handle = match first {
+        Ok(handle) => handle,
+        Err(e)
+            if [ERROR_HANDLE_EOF, ERROR_INVALID_PARAMETER]
+                .iter()
+                .any(|none| e.code() == none.to_hresult()) =>
+        {
+            return Ok(Vec::new());
+        }
+        Err(e) => return Err(e),
+    };
+    let mut names = Vec::new();
+    let result = loop {
+        let len = data
+            .cStreamName
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(data.cStreamName.len());
+        let full = String::from_utf16_lossy(&data.cStreamName[..len]);
+        if let Some(name) = full.split(':').nth(1).filter(|name| !name.is_empty()) {
+            names.push(name.to_owned());
+        }
+        match unsafe { FindNextStreamW(handle, (&raw mut data).cast()) } {
+            Ok(()) => {}
+            Err(e) if e.code() == ERROR_HANDLE_EOF.to_hresult() => break Ok(names),
+            Err(e) => break Err(e),
+        }
+    };
+    let _ = unsafe { FindClose(handle) };
+    result
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Made {
+    Whole,
+    WithoutEas,
+}
+
+fn create_like(folder: &Folder) -> windows::core::Result<()> {
+    #[cfg(test)]
+    refuse_eas_for_test(&folder.src)?;
+    let src = HSTRING::from(folder.src.as_os_str());
+    let dst = HSTRING::from(folder.dst.as_os_str());
+    unsafe { CreateDirectoryExW(&src, &dst, None) }
 }
 
 /// Progress of one big file, for [`on_chunk`].
@@ -1665,7 +1863,7 @@ pub(crate) fn copy_one(
     refused: &Refused,
 ) -> windows::core::Result<()> {
     #[cfg(test)]
-    refuse_for_test(src)?;
+    refuse_for_test(src).and_then(|()| refuse_eas_for_test(src))?;
     let mut extra = with_compression(
         COPYFILE_FLAGS(0),
         compress,

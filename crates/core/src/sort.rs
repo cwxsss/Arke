@@ -1,15 +1,22 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Sorting of directory listings (natural name order, folders first like File Explorer).
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use serde::{Deserialize, Serialize};
+
 use crate::entry::{Entry, EntryKind};
 use crate::search::SearchHit;
 use crate::time::civil_from_days;
 
-/// Column a listing is sorted by.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+/// Column a listing is sorted by. Serializable for the menu host, which opens a file from the
+/// view's order ("Open with", #2172).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum SortColumn {
     /// Name in natural order ("file2" before "file10"), case-insensitive.
     #[default]
@@ -55,7 +62,7 @@ impl SortColumn {
 }
 
 /// One sort key: a column and its direction.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct SortKey {
     /// Column compared.
     pub column: SortColumn,
@@ -633,6 +640,34 @@ impl SortSpec {
         entries.sort_unstable_by(|a, b| self.compare_with(a, b, &types));
     }
 
+    /// `sorted` (in this order already) with `fresh` put in, and room for `room` more: only
+    /// `fresh` is sorted, then one pass merges the two, so a list that grows (a folder still being
+    /// listed) costs what its new items cost instead of a sort of all of it again. `sorted`'s
+    /// entries are moved when nothing else holds it, copied (reference counts) otherwise. Gives
+    /// the order [`Self::sort`] gives the whole list: the order is total, so the merge can't put
+    /// two entries otherwise.
+    #[must_use]
+    pub fn merged(
+        &self,
+        sorted: Arc<Vec<Entry>>,
+        mut fresh: Vec<Entry>,
+        room: usize,
+    ) -> Vec<Entry> {
+        self.sort(&mut fresh);
+        if sorted.is_empty() {
+            fresh.reserve(room);
+            return fresh;
+        }
+        let types = TypeKeys::for_entries(self, sorted.iter().chain(&fresh));
+        let mut out = Vec::with_capacity(sorted.len() + fresh.len() + room);
+        let before = |a: &Entry, b: &Entry| self.compare_with(a, b, &types) == Ordering::Less;
+        match Arc::try_unwrap(sorted) {
+            Ok(old) => merge_into(&mut out, old.into_iter(), fresh, before),
+            Err(shared) => merge_into(&mut out, shared.iter().cloned(), fresh, before),
+        }
+        out
+    }
+
     /// Returns a sorted copy. When sorting by size, folders use separately computed sizes
     /// (`dir_sizes`: name -> bytes, missing counts as 0). Otherwise same as `sort`.
     #[must_use]
@@ -702,6 +737,28 @@ impl SortSpec {
         });
         keyed.into_iter().map(|(_, e)| e.clone()).collect()
     }
+}
+
+/// Appends `old` and `fresh`, each in order, to `out` in one order: an entry of `fresh` goes ahead
+/// of the `old` one it comes `before`; on a tie the older one stays first.
+fn merge_into(
+    out: &mut Vec<Entry>,
+    old: impl Iterator<Item = Entry>,
+    fresh: Vec<Entry>,
+    before: impl Fn(&Entry, &Entry) -> bool,
+) {
+    let mut old = old.peekable();
+    let mut fresh = fresh.into_iter().peekable();
+    while let (Some(a), Some(b)) = (old.peek(), fresh.peek()) {
+        let fresh_first = before(b, a);
+        out.extend(if fresh_first {
+            fresh.next()
+        } else {
+            old.next()
+        });
+    }
+    out.extend(old);
+    out.extend(fresh);
 }
 
 /// Moves `entries` into the order `from` gives (`from[k]` is where the item now at `k` comes
@@ -879,13 +936,67 @@ fn type_cmp(a: &Entry, b: &Entry, types: &TypeKeys) -> Ordering {
 
 /// File Explorer's name order (`collate.rs`), or the natural, case-insensitive order where Windows
 /// can't give it; then the exact name so the order is total.
-fn name_cmp(a: &Entry, b: &Entry) -> Ordering {
+pub fn name_cmp(a: &Entry, b: &Entry) -> Ordering {
     let ord = if crate::collate::available() {
         a.collation().cmp(b.collation())
     } else {
         natural_cmp(&a.shown_key(), &b.shown_key())
     };
     ord.then_with(|| a.name.cmp(&b.name))
+}
+
+/// [`name_cmp`] for two names on their own, in any case. It makes both keys each time: to sort a
+/// list, sort its entries.
+pub fn text_cmp(a: &str, b: &str) -> Ordering {
+    let ord = if crate::collate::available() {
+        crate::collate::key(a).cmp(&crate::collate::key(b))
+    } else {
+        natural_cmp(&a.to_lowercase(), &b.to_lowercase())
+    };
+    ord.then_with(|| a.cmp(b))
+}
+
+/// A name's place in [`text_cmp`]'s order, made once so that a sort doesn't make it at every
+/// comparison. It ignores case, so two names can share a place: settle those by the names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NameKey(KeyOrder);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum KeyOrder {
+    /// Windows' sort key.
+    Collated(Arc<[u8]>),
+    /// The lowercased name, for [`natural_cmp`] where Windows can't give a key.
+    Natural(String),
+}
+
+impl NameKey {
+    /// The key of `name`, in any case.
+    #[must_use]
+    pub fn new(name: &str) -> Self {
+        Self(if crate::collate::available() {
+            KeyOrder::Collated(crate::collate::key(name))
+        } else {
+            KeyOrder::Natural(name.to_lowercase())
+        })
+    }
+}
+
+impl Ord for NameKey {
+    fn cmp(&self, other: &Self) -> Ordering {
+        match (&self.0, &other.0) {
+            (KeyOrder::Collated(a), KeyOrder::Collated(b)) => a.cmp(b),
+            (KeyOrder::Natural(a), KeyOrder::Natural(b)) => natural_cmp(a, b),
+            // One process makes one kind only.
+            (KeyOrder::Collated(_), KeyOrder::Natural(_)) => Ordering::Less,
+            (KeyOrder::Natural(_), KeyOrder::Collated(_)) => Ordering::Greater,
+        }
+    }
+}
+
+impl PartialOrd for NameKey {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
 }
 
 /// Natural sort: digit runs compare numerically (file2 < file10), everything else per char, with
@@ -2284,5 +2395,90 @@ mod tests {
             SearchSort::after_click(date, Modified).map(|s| s.ascending),
             Some(true)
         );
+    }
+
+    /// A list that grows by parts, each sorted and merged in (a folder's snapshots while it is
+    /// listed), ends in the order a sort of all of it gives, by every kind of order, whether the
+    /// last part is still shown elsewhere (shared) or not; the room asked for is there.
+    #[test]
+    fn merging_new_entries_gives_the_order_of_a_whole_sort() {
+        let exts = ["txt", "JPG", "rs", "", "tar.gz"];
+        let all: Vec<Entry> = (0..400u64)
+            .map(|i| {
+                let kind = if i % 5 == 0 {
+                    EntryKind::Dir
+                } else {
+                    EntryKind::File
+                };
+                let ext = exts[(i % 5) as usize];
+                let name = if ext.is_empty() {
+                    format!("File{}", i * 7 % 131)
+                } else {
+                    format!("file{}-{i}.{ext}", i * 7 % 131)
+                };
+                Entry::new(
+                    name,
+                    kind,
+                    i * 37 % 5000,
+                    Some(
+                        std::time::UNIX_EPOCH
+                            + std::time::Duration::from_secs(i * 13 % 97 * 86_400),
+                    ),
+                    0,
+                )
+            })
+            .collect();
+        let days = DayBuckets {
+            day: 100,
+            offset: 0,
+        };
+        let by_name = SortSpec::by(SortColumn::Name, true, false);
+        let specs = [
+            by_name,
+            SortSpec::by(SortColumn::Name, false, false),
+            SortSpec::by(SortColumn::Name, true, true),
+            SortSpec::by(SortColumn::Size, false, false),
+            SortSpec::by(SortColumn::Type, true, false),
+            SortSpec::by(SortColumn::Modified, false, false).with_always_first(true),
+            SortSpec {
+                sections: Some(days),
+                ..SortSpec::by(SortColumn::Modified, false, false)
+            },
+            SortSpec {
+                group: Some(GroupKey {
+                    column: SortColumn::Size,
+                    ascending: true,
+                    folders_own: false,
+                    days,
+                }),
+                ..by_name
+            },
+        ];
+        let names = |v: &[Entry]| v.iter().map(|e| e.name.to_string()).collect::<Vec<_>>();
+        for spec in specs {
+            let mut whole = all.clone();
+            spec.sort(&mut whole);
+            for shared in [false, true] {
+                let mut shown: Arc<Vec<Entry>> = Arc::default();
+                let mut held = Vec::new();
+                let mut from = 0;
+                for part in [1, 7, 50, 342] {
+                    let fresh = all[from..from + part].to_vec();
+                    from += part;
+                    let room = if from == all.len() { 9 } else { 0 };
+                    let merged = spec.merged(shown, fresh, room);
+                    assert!(merged.capacity() >= merged.len() + room);
+                    shown = Arc::new(merged);
+                    if shared {
+                        held.push(Arc::clone(&shown));
+                    }
+                }
+                assert_eq!(
+                    names(shown.as_slice()),
+                    names(whole.as_slice()),
+                    "{spec:?}, shared: {shared}"
+                );
+            }
+        }
     }
 }

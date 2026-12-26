@@ -656,7 +656,7 @@ fn wpd_error(err: windows::core::Error) -> RemoteError {
 }
 
 /// An OLE date (days since 1899-12-30, local time, as WPD gives dates) as a point in time.
-fn ole_date(days: f64) -> Option<SystemTime> {
+pub(crate) fn ole_date(days: f64) -> Option<SystemTime> {
     if !days.is_finite() || days < 1.0 {
         return None;
     }

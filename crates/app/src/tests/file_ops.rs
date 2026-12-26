@@ -228,6 +228,52 @@ fn a_folders_menu_pastes_into_that_folder(cx: &mut TestAppContext) {
     );
 }
 
+/// Of two items cut, one can't be moved: it alone is still cut, so pasting again moves it instead
+/// of failing on the one that is gone (#2703).
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn what_a_paste_could_not_move_stays_cut(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\a", vec![file("a.txt", 1), file("b.exe", 1)]);
+    fs.insert_dir(r"C:\b", Vec::new());
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\a");
+    wait_until(cx, &view, "load", loaded(r"C:\a"));
+    cx.simulate_keystrokes("ctrl-a ctrl-x");
+    wait_shell_in(cx, "cut", || shell.clipboard().is_some());
+    cx.run_until_parked();
+    let marks = |cx: &mut VisualTestContext| {
+        let names = [Arc::from("a.txt"), Arc::from("b.exe")];
+        view.update(cx, |v, cx| v.cut_flags_in(Path::new(r"C:\a"), &names, cx))
+    };
+    assert_eq!(marks(cx), [true, true]);
+    let running = PathBuf::from(r"C:\a\b.exe");
+    shell.deny_settled.lock().push(running.clone());
+    let gate = {
+        let (open, gate) = flume::bounded(1);
+        *shell.op_gate.lock() = Some(gate);
+        open
+    };
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from(r"C:\b"), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "there", loaded(r"C:\b"));
+    cx.simulate_keystrokes("ctrl-v");
+    wait_shell_in(cx, "under way", || !shell.settled.lock().is_empty());
+    fs.remove(Path::new(r"C:\a"), "a.txt");
+    gate.send(()).unwrap();
+    wait_until(cx, &view, "refused", |v| v.running.count() == 0);
+    cx.run_until_parked();
+    assert_eq!(
+        shell.clipboard(),
+        Some(ClipboardFiles {
+            paths: vec![running],
+            cut: true,
+        })
+    );
+    assert_eq!(marks(cx), [false, true], "drawn as cut still");
+}
+
 /// A folder isn't pasted into itself or a folder inside it, cut or copied, as a drop there isn't
 /// offered: nothing is handed to the copy engine, the error says why, and what was cut is still
 /// on the clipboard for another folder.
@@ -1229,6 +1275,63 @@ fn redo_replays_what_the_operation_actually_did() {
             dest: PathBuf::from(r"E:\"),
         })
     );
+}
+
+/// Recycling 20,000 files, then copying them: what redoes each is worked out at once when it ends,
+/// on the UI thread. It once compared every item with every other one, and held the UI thread for
+/// 8 s at the end of such a recycle (an ARM PC, 12-18).
+#[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn redoing_20000_items_is_worked_out_at_once() {
+    use crate::shell::{PutBack, Undo, redo_of};
+    const COUNT: usize = 20_000;
+    let name = |i: usize| format!("note {i:05}.txt");
+    let paths: Vec<PathBuf> = (0..COUNT)
+        .map(|i| PathBuf::from(r"C:\a").join(name(i)))
+        .collect();
+    let recycle = FileOp::Delete {
+        paths: paths.clone(),
+        recycle: true,
+    };
+    // The last one wasn't reached (cancelled).
+    let put_back = Undo::PutBack(
+        (0..COUNT - 1)
+            .map(|i| PutBack {
+                now: format!(r"C:\$Recycle.Bin\S-1\$R{i:06}.txt"),
+                parent: PathBuf::from(r"C:\a"),
+                name: name(i),
+            })
+            .collect(),
+    );
+    let copy = FileOp::Copy {
+        sources: paths.clone(),
+        dest: PathBuf::from(r"D:\b"),
+    };
+    let made = Undo::Remove(
+        (0..COUNT - 1)
+            .map(|i| PathBuf::from(r"D:\b").join(name(i)))
+            .collect(),
+    );
+    let started = Instant::now();
+    let redo_recycle = redo_of(&recycle, &put_back);
+    let redo_copy = redo_of(&copy, &made);
+    let took = started.elapsed();
+    let reached = paths[..COUNT - 1].to_vec();
+    assert_eq!(
+        redo_recycle,
+        Some(FileOp::Delete {
+            paths: reached.clone(),
+            recycle: true,
+        })
+    );
+    assert_eq!(
+        redo_copy,
+        Some(FileOp::Copy {
+            sources: reached,
+            dest: PathBuf::from(r"D:\b"),
+        })
+    );
+    assert!(took < Duration::from_secs(1), "took {took:?}");
 }
 
 /// A WSL folder sends no change notifications (#804): Arke's own delete, rename and new folder

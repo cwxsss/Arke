@@ -1,7 +1,7 @@
 _version: 2
 # UI text: network locations (shares, sign-in, remote servers). The UI text is split by topic over
-# the files of this folder; rust-i18n reads them all. To add a language, run `cargo xtask i18n add
-# <code>` (CONTRIBUTING.md): it adds the language to crates/lang and writes the texts to translate.
+# the files of this folder; rust-i18n reads them all. To add a language, add a line under each key
+# in every file (e.g. ja: ...) and map it in arke_platform::locale::locale_for.
 # %{name} is substituted; %USERPROFILE% (no braces) is left as is.
 
 net.login_title:
@@ -340,6 +340,30 @@ net.proto_dav:
   fr: "WebDAV"
   ko: "WebDAV"
   th: "WebDAV"
+net.proto_ftp:
+  en: FTP
+  zh-TW: FTP
+  zh-CN: FTP
+  de: FTP
+  es: FTP
+  pt-BR: FTP
+  ja: FTP
+  ru: "FTP"
+  fr: "FTP"
+  ko: "FTP"
+  th: "FTP"
+net.ftp_intro:
+  en: Browse a server over FTP
+  zh-TW: 透過 FTP 瀏覽伺服器
+  zh-CN: 通过 FTP 浏览服务器
+  de: Server über FTP durchsuchen
+  es: Explorar un servidor mediante FTP
+  pt-BR: Navegue em um servidor via FTP
+  ja: FTP でサーバーを参照します
+  ru: "Просмотр сервера по FTP"
+  fr: "Parcourir un serveur via FTP"
+  ko: "FTP로 서버를 탐색합니다"
+  th: "เรียกดูเซิร์ฟเวอร์ผ่าน FTP"
 net.sftp_intro:
   en: Browse a server over SSH
   zh-TW: 透過 SSH 瀏覽伺服器
@@ -520,6 +544,18 @@ net.need_key:
   fr: "Saisissez le chemin de votre fichier de clé privée"
   ko: "개인 키 파일의 경로를 입력하세요"
   th: "ป้อนพาธของไฟล์คีย์ส่วนตัวของคุณ"
+net.not_remembered:
+  en: "Connected, but Windows did not save the credentials (error %{code})"
+  zh-TW: "已連線，但 Windows 沒有儲存認證（錯誤 %{code}）"
+  zh-CN: "已连接，但 Windows 没有保存凭据（错误 %{code}）"
+  de: "Verbunden, aber Windows hat die Anmeldedaten nicht gespeichert (Fehler %{code})"
+  es: "Conectado, pero Windows no guardó las credenciales (error %{code})"
+  pt-BR: "Conectado, mas o Windows não salvou as credenciais (erro %{code})"
+  ja: "接続しましたが、Windows が資格情報を保存しませんでした (エラー %{code})"
+  ru: "Подключено, но Windows не сохранила учётные данные (ошибка %{code})"
+  fr: "Connecté, mais Windows n'a pas enregistré les identifiants (erreur %{code})"
+  ko: "연결되었지만 Windows가 자격 증명을 저장하지 못했습니다 (오류 %{code})"
+  th: "เชื่อมต่อแล้ว แต่ Windows ไม่ได้บันทึกข้อมูลรับรอง (ข้อผิดพลาด %{code})"
 net.key_pick_title:
   en: Choose your private key file
   zh-TW: 選擇私密金鑰檔
@@ -640,6 +676,18 @@ net.insecure_body:
   fr: "Le mot de passe serait envoyé en clair. Toute personne sur le réseau pourrait le lire. N'autorisez cela que pour un serveur situé sur un réseau de confiance."
   ko: "암호가 일반 텍스트로 전송됩니다. 네트워크의 누구나 읽을 수 있습니다. 신뢰할 수 있는 네트워크의 서버에만 허용하세요."
   th: "รหัสผ่านจะถูกส่งเป็นข้อความธรรมดา ทุกคนในเครือข่ายอ่านได้ อนุญาตเฉพาะกับเซิร์ฟเวอร์ในเครือข่ายที่คุณเชื่อถือเท่านั้น"
+net.insecure_ftp_body:
+  en: "The password and the files would be sent as plain text. Anyone on the network could read them. Allow this only for a server on a network you trust."
+  zh-TW: 密碼和檔案會以明文傳送，同一個網路上的人都有可能看到。只在你信任的網路上的伺服器才允許。
+  zh-CN: 密码和文件会以明文发送，同一网络上的人都有可能看到。只在你信任的网络上的服务器才允许。
+  de: Das Kennwort und die Dateien würden als Klartext gesendet. Jeder im Netzwerk könnte sie lesen. Erlauben Sie dies nur für einen Server in einem vertrauenswürdigen Netzwerk.
+  es: La contraseña y los archivos se enviarían como texto sin formato. Cualquier persona en la red podría leerlos. Permítalo solo para un servidor en una red de confianza.
+  pt-BR: A senha e os arquivos seriam enviados como texto simples. Qualquer pessoa na rede poderia lê-los. Permita isso somente para um servidor em uma rede de confiança.
+  ja: パスワードとファイルが平文で送信されます。ネットワーク上の誰でも読み取れる可能性があります。信頼できるネットワーク上のサーバーにのみ許可してください。
+  ru: "Пароль и файлы будут отправлены открытым текстом. Любой в сети сможет их прочитать. Разрешайте это только для сервера в доверенной сети."
+  fr: "Le mot de passe et les fichiers seraient envoyés en clair. Toute personne sur le réseau pourrait les lire. N'autorisez cela que pour un serveur situé sur un réseau de confiance."
+  ko: "암호와 파일이 일반 텍스트로 전송됩니다. 네트워크의 누구나 읽을 수 있습니다. 신뢰할 수 있는 네트워크의 서버에만 허용하세요."
+  th: "รหัสผ่านและไฟล์จะถูกส่งเป็นข้อความธรรมดา ทุกคนในเครือข่ายอ่านได้ อนุญาตเฉพาะกับเซิร์ฟเวอร์ในเครือข่ายที่คุณเชื่อถือเท่านั้น"
 redirect.title:
   en: "Get it from another server?"
   zh-TW: "要從另一台伺服器取得嗎？"

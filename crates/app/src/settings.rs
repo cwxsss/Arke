@@ -17,10 +17,12 @@ use serde::{Deserialize, Serialize};
 use crate::explorer::groups::Grouping;
 use crate::explorer::{IconSize, ViewMode};
 
+mod groups;
 mod new_name;
 mod read;
 mod tags;
 
+pub(crate) use groups::FavoriteGroup;
 pub(crate) use new_name::NewNameFormat;
 pub(crate) use tags::{
     PathTags, TagDefinition, add_to_path, paths_with_tag, remove_from_path, remove_tag, rename_tag,
@@ -999,6 +1001,8 @@ pub(crate) struct Settings {
     /// file instead of listing a folder, and they stay in the list, off the tiles. Kept apart so
     /// the sidebar never asks the disk which favorite is a file.
     pub(crate) favorite_files: Vec<PathBuf>,
+    /// Named groups displayed in the sidebar favorites list.
+    pub(crate) favorite_groups: Vec<FavoriteGroup>,
     /// Pinned folders on the tiles (at most [`FAVORITES_MAX`]). `None` means the defaults
     /// (Desktop, Downloads, Documents, Pictures, Music, Videos).
     pub(crate) favorites: Option<Vec<PathBuf>>,
@@ -1071,6 +1075,7 @@ pub(crate) struct Settings {
     pub(crate) search_skipped_drives: Vec<PathBuf>,
     /// Folders global search does not index. The folder itself is still found, its contents are not.
     pub(crate) search_excluded: Vec<PathBuf>,
+    pub(crate) search_defaults_added_back: Vec<String>,
     /// Recently opened network shares (`\\server\share`), newest first (sidebar Network section).
     pub(crate) net_places: Vec<PathBuf>,
     /// Shares the user took out of the Network list: opening one no longer puts it back.
@@ -1115,6 +1120,10 @@ pub(crate) struct Settings {
     /// drive, the user folder, a cloud folder, a WSL distribution, a Windows folder. Shown again
     /// from "Show hidden items" in the sidebar's menus; Home and the path bar still list them.
     pub(crate) hidden_places: Vec<PathBuf>,
+    /// Drives and known places under This PC and Network in the user's order. An empty list
+    /// preserves the platform's built-in order. Paths that are temporarily absent stay here so a
+    /// drive returns to the position where the user put it.
+    pub(crate) place_order: Vec<PathBuf>,
     /// The sidebar's sections in the order arranged (`layout.rs` keys: `home`, `favorites`,
     /// `this_pc`, `network`, `tabs`), empty for the built-in order. Unknown keys are skipped and a
     /// section it doesn't name keeps its built-in place, as in [`Settings::menu_order`].
@@ -1312,6 +1321,8 @@ pub(crate) struct Settings {
     pub(crate) menu_layout: Vec<String>,
     /// Windows commands pinned to the main menu from "More options" (`explorer_menu::pin_key` keys, in pin order).
     pub(crate) menu_pinned: Vec<String>,
+    /// The user's own commands (`custom_commands.rs`), in the order the menus have them.
+    pub(crate) commands: Vec<crate::custom_commands::CustomCommand>,
     /// Where each pinned command comes from, learned from the menus seen
     /// (`shell::MenuHandler::owner`): an extension's class id, `verb:<verb>` for a
     /// registry command, `command:{CLSID}` for a packaged app's, `-` for none of those (left to
@@ -1439,6 +1450,7 @@ impl Default for Settings {
             search_network_excluded: Vec::new(),
             search_skipped_drives: Vec::new(),
             search_excluded: Vec::new(),
+            search_defaults_added_back: Vec::new(),
             search_skip_build_dirs: false,
             search_history: true,
             remember_folders: true,
@@ -1455,6 +1467,7 @@ impl Default for Settings {
             tag_definitions: TagDefinition::builtin(),
             path_tags: Vec::new(),
             favorite_files: Vec::new(),
+            favorite_groups: Vec::new(),
             theme: ThemeMode::default(),
             accent: Accent::default(),
             tint: Tint::default(),
@@ -1466,6 +1479,7 @@ impl Default for Settings {
             collapsed_sections: Vec::new(),
             hidden_sections: Vec::new(),
             hidden_places: Vec::new(),
+            place_order: Vec::new(),
             sidebar_order: Vec::new(),
             pane_bar_order: Vec::new(),
             pane_bar_hidden: Vec::new(),
@@ -1543,6 +1557,7 @@ impl Default for Settings {
             batch_rename: Default::default(),
             menu_layout: Vec::new(),
             menu_pinned: Vec::new(),
+            commands: Vec::new(),
             menu_pin_owners: std::collections::BTreeMap::new(),
             menu_pin_types: std::collections::BTreeMap::new(),
             menu_pin_seen: std::collections::BTreeMap::new(),
@@ -2065,6 +2080,15 @@ impl Settings {
         if !moved {
             return;
         }
+        for path in self
+            .favorite_groups
+            .iter_mut()
+            .flat_map(|group| &mut group.items)
+        {
+            if let Some(new) = renames.rebased(path) {
+                *path = new;
+            }
+        }
         for path in &mut self.favorite_files {
             if let Some(new) = renames.rebased(path) {
                 *path = new;
@@ -2114,7 +2138,13 @@ impl SettingsStore {
                 .name("settings-load".into())
                 .spawn(move || {
                     // No file (first run) still has to report "loaded" with defaults, otherwise nothing is saved until the next launch.
-                    let _ = tx.send(read_at_start(&path));
+                    if let Some(result) = crate::json_start::wait(
+                        &path,
+                        |bytes| parse_settings(bytes, &path),
+                        || tx.is_disconnected(),
+                    ) {
+                        let _ = tx.send(result);
+                    }
                 });
             if spawned.is_ok() {
                 // Wait briefly. The UI thread does not touch the file, it only waits for the background result.
@@ -2219,6 +2249,9 @@ impl SettingsStore {
     pub(crate) fn update(&mut self, f: impl FnOnce(&mut Settings), cx: &mut Context<Self>) {
         let before = self.settings.clone();
         f(&mut self.settings);
+        if self.settings.pinned != before.pinned {
+            self.settings.tidy_favorite_groups();
+        }
         if self.settings == before {
             return;
         }
@@ -2343,50 +2376,9 @@ pub(crate) fn load(path: &Path) -> Option<Settings> {
     parse_settings(&bytes, path)
 }
 
-/// Reads the settings file at startup, off the UI thread: the settings, and whether there was no
-/// file (a first run). A file that is there but can't be read is not a first run: defaults are
-/// used, as before, but the file is copied aside first ([`keep_unreadable`]), since the next change
-/// saves the defaults over it. This runs once per start, so a start makes at most one copy.
+#[cfg(test)]
 fn read_at_start(path: &Path) -> (Settings, bool) {
-    if let Some(settings) = load(path) {
-        return (settings, false);
-    }
-    if !path.exists() {
-        return (Settings::default(), true);
-    }
-    keep_unreadable(path);
-    (Settings::default(), false)
-}
-
-/// Copies a settings file this version can't read (broken JSON, not an object, a field of a type
-/// it doesn't expect) to `settings.json.unreadable-<unix seconds>` beside it: it holds the user's
-/// settings, perhaps a later version's, and the defaults used instead are saved over it at the
-/// next change. Returns where the copy went.
-fn keep_unreadable(path: &Path) -> Option<PathBuf> {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
-    let mut name = path.file_name()?.to_os_string();
-    name.push(format!(".unreadable-{secs}"));
-    let copy = path.with_file_name(name);
-    match std::fs::copy(path, &copy) {
-        Ok(_) => {
-            log::warn!(
-                "settings file {} can't be read, using defaults; it was copied to {}",
-                path.display(),
-                copy.display()
-            );
-            Some(copy)
-        }
-        Err(err) => {
-            log::error!(
-                "settings file {} can't be read, using defaults; copying it to {} failed: {err}",
-                path.display(),
-                copy.display()
-            );
-            None
-        }
-    }
+    crate::json_start::wait(path, |bytes| parse_settings(bytes, path), || false).unwrap()
 }
 
 /// Parses the settings file. Strips a leading BOM first: Notepad and PowerShell add one for UTF-8 and
@@ -2428,6 +2420,7 @@ fn decode(bytes: &[u8]) -> serde_json::Result<Settings> {
     // Not a migration: every version writes Acrylic this way, for 0.10's sake.
     settings.read_backdrop(bytes);
     settings.dedupe_net_places();
+    settings.tidy_favorite_groups();
     let from = usize::try_from(settings.version).unwrap_or(usize::MAX);
     for migrate in MIGRATIONS.iter().skip(from) {
         migrate(&mut settings, bytes);
@@ -2792,15 +2785,32 @@ impl Settings {
         }
     }
 
+    /// Whether auto mode adds `path` to global search: it is a network drive in `drives` or a recent
+    /// share, and not on a WebDAV server (`unc` says where a mapped drive points). Walking one of
+    /// those whole gets the connection throttled and dropped (#1592); the user can still add it by
+    /// hand. The one place that decides what auto mode covers.
+    pub(crate) fn auto_covers(
+        &self,
+        path: &Path,
+        drives: &[PathBuf],
+        unc: impl Fn(&Path) -> Option<PathBuf>,
+    ) -> bool {
+        self.search_network_auto
+            && (drives.iter().chain(&self.net_places).any(|p| p == path))
+            && !arke_core::net::is_webdav_location(path, unc)
+    }
+
     /// Network locations global search actually indexes: user-added ones plus, when auto is on, network
-    /// drives `drives` and recent shares, minus exclusions.
-    pub(crate) fn searched_network(&self, drives: &[PathBuf]) -> Vec<PathBuf> {
+    /// drives `drives` and recent shares (see [`Self::auto_covers`]), minus exclusions.
+    pub(crate) fn searched_network(
+        &self,
+        drives: &[PathBuf],
+        unc: impl Fn(&Path) -> Option<PathBuf>,
+    ) -> Vec<PathBuf> {
         let mut out = self.search_network.clone();
-        if self.search_network_auto {
-            for p in drives.iter().chain(&self.net_places) {
-                if !out.contains(p) {
-                    out.push(p.clone());
-                }
+        for p in drives.iter().chain(&self.net_places) {
+            if !out.contains(p) && self.auto_covers(p, drives, &unc) {
+                out.push(p.clone());
             }
         }
         out.retain(|p| !self.search_network_excluded.contains(p));
@@ -2876,6 +2886,9 @@ impl Settings {
 
     /// Applies imported settings while keeping this machine's tabs, window placement and recent folders.
     pub(crate) fn imported(&self, mut from: Self) -> Self {
+        // Imported commands launch external programs. Keep the local list until the user has
+        // reviewed and explicitly added entries in the Context menu settings page.
+        from.commands.clone_from(&self.commands);
         from.session.clone_from(&self.session);
         from.session_windows.clone_from(&self.session_windows);
         from.window.clone_from(&self.window);
@@ -2975,11 +2988,38 @@ mod tests {
             ..Settings::default()
         };
         assert_eq!(
-            s.searched_network(&[p(r"X:\"), p(r"Y:\")]),
+            s.searched_network(&[p(r"X:\"), p(r"Y:\")], |_| None),
             [p(r"\\nas\manual"), p(r"X:\"), p(r"Y:\")]
         );
         s.search_network_auto = false;
-        assert_eq!(s.searched_network(&[p(r"X:\")]), [p(r"\\nas\manual")]);
+        assert_eq!(
+            s.searched_network(&[p(r"X:\")], |_| None),
+            [p(r"\\nas\manual")]
+        );
+    }
+
+    /// Auto mode leaves WebDAV locations out (mapped drives and recent shares alike), while one the
+    /// user added by hand is indexed as before (#1592).
+    #[test]
+    fn auto_mode_skips_webdav_locations() {
+        let p = PathBuf::from;
+        let dav_drive = p(r"W:\");
+        let unc = |path: &Path| {
+            (path == Path::new(r"W:\")).then(|| p(r"\\corp.sharepoint.com@SSL\DavWWWRoot\docs"))
+        };
+        let s = Settings {
+            search_network: vec![p(r"\\h@SSL\DavWWWRoot\mine")],
+            net_places: vec![p(r"\\nas\recent"), p(r"\\h@SSL\DavWWWRoot\recent")],
+            ..Settings::default()
+        };
+        let drives = [p(r"X:\"), dav_drive.clone()];
+        assert_eq!(
+            s.searched_network(&drives, unc),
+            [p(r"\\h@SSL\DavWWWRoot\mine"), p(r"X:\"), p(r"\\nas\recent")]
+        );
+        assert!(!s.auto_covers(&dav_drive, &drives, unc));
+        assert!(s.auto_covers(Path::new(r"X:\"), &drives, unc));
+        assert!(!s.auto_covers(Path::new(r"\\h@SSL\DavWWWRoot\recent"), &drives, unc));
     }
 
     /// A UTF-8 BOM from Notepad or PowerShell still loads instead of falling back to defaults,

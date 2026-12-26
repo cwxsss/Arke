@@ -854,3 +854,45 @@ fn a_change_in_one_pane_reaches_the_other_pane_on_the_same_server_folder(cx: &mu
         names(v) == ["b.txt"]
     });
 }
+
+/// FTP is a choice of the add dialog, with its own port, and sends nothing before the user said
+/// that the password and the files may go unencrypted (the address here is not this computer, and
+/// nothing is sent to it: the test stops at the warning).
+#[gpui::test]
+fn ftp_is_added_in_the_dialog_and_asks_before_going_unencrypted(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (ws, cx) = setup_remote(cx, fs, r"C:\o");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\o"));
+    connect(cx);
+    cx.update(|window, cx| {
+        ws.update(cx, |ws, cx| {
+            ws.open_net_dialog(NetDialogKind::Map { letters: vec!['Z'] }, None, window, cx);
+        });
+    });
+    let dialog = ws.update(cx, |ws, _| ws.net_dialog_for_test()).unwrap();
+    press(cx, &t!("net.proto_ftp"));
+    type_in(cx, &t!("net.host"), "192.0.2.7");
+    let url = dialog
+        .update(cx, |d, cx| d.remote_url_for_test(cx))
+        .unwrap();
+    assert_eq!(url.scheme, arke_core::remote::Scheme::Ftp);
+    assert_eq!(url.port, 21, "FTP's own port, not SSH's");
+    assert_eq!(url.user, None, "an account is not needed to be anonymous");
+    type_in(cx, &t!("net.user_dav"), "u");
+    type_in(cx, &t!("net.password"), "pw");
+    cx.simulate_keystrokes("enter");
+    let warning = t!("net.insecure_title").into_owned();
+    wait(cx, "the warning", &|cx| alerts(cx).contains(&warning));
+    // The warning only, no error: nothing was tried.
+    assert_eq!(alerts(cx), std::slice::from_ref(&warning));
+    let allowed = cx.update(|_, cx| {
+        SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .insecure_http
+            .clone()
+    });
+    assert!(allowed.is_empty(), "{allowed:?}");
+}

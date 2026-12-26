@@ -650,6 +650,9 @@ impl SettingsPanel {
         let Some(hit) = self.search.hits.borrow().get(ix).cloned() else {
             return;
         };
+        if self.category != hit.page {
+            self.own_commands.leave();
+        }
         self.category = hit.page;
         self.dropdown = None;
         crate::components::Switch::settle();

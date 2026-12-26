@@ -240,17 +240,17 @@ remote.cert:
   ko: "서버의 인증서를 신뢰할 수 없습니다"
   th: "ใบรับรองของเซิร์ฟเวอร์ไม่น่าเชื่อถือ"
 remote.read_only:
-  en: The device doesn't allow this change
-  zh-TW: 裝置不允許這項變更
-  zh-CN: 设备不允许这项更改
-  de: Das Gerät lässt diese Änderung nicht zu
-  es: El dispositivo no permite este cambio
-  pt-BR: O dispositivo não permite esta alteração
-  ja: デバイスがこの変更を許可していません
-  ru: "Устройство не разрешает это изменение"
-  fr: "L'appareil n'autorise pas cette modification"
-  ko: "장치에서 이 변경을 허용하지 않습니다"
-  th: "อุปกรณ์ไม่อนุญาตให้เปลี่ยนแปลงนี้"
+  en: Arke can only read from phones for now
+  zh-TW: Arke 目前只能讀取手機上的檔案
+  zh-CN: Arke 目前只能读取手机上的文件
+  de: Arke kann von Telefonen vorerst nur lesen
+  es: Por ahora Arke solo puede leer de los teléfonos
+  pt-BR: Por enquanto o Arke só consegue ler de celulares
+  ja: 現在、Arke はスマートフォンからの読み取りにのみ対応しています
+  ru: "Пока Arke может только читать данные с телефонов"
+  fr: "Arke ne peut que lire depuis les téléphones pour l'instant"
+  ko: "현재 Arke는 휴대폰에서 읽기만 지원합니다"
+  th: "ตอนนี้ Arke อ่านจากโทรศัพท์ได้อย่างเดียว"
 remote.locked:
   en: The phone denied access. Unlock it and choose File transfer on it
   zh-TW: 手機拒絕存取。請解鎖手機，並在手機上選擇「檔案傳輸」

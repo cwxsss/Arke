@@ -702,7 +702,13 @@ impl Explorer {
                 None
             } else {
                 // Similar names (#396) only once asked for, or when none match as typed.
-                g.search(query.clone(), MAX_COMPUTER_HITS, self.similar_opened(), cx)
+                g.search(
+                    query.clone(),
+                    MAX_COMPUTER_HITS,
+                    self.similar_opened(),
+                    iq::BestBy::from(self.search.sort),
+                    cx,
+                )
             }
         });
         let Some(search) = search else {
@@ -713,6 +719,7 @@ impl Explorer {
             cx.notify();
             return;
         };
+
         self.pc_query.task = Some(cx.spawn(async move |this, cx| {
             let found = search.await;
             let _ = this.update(cx, |this, cx| {

@@ -777,3 +777,18 @@ fn pinch_over_the_other_side_leaves_its_list_alone(cx: &mut TestAppContext) {
         "the other side's list was sized behind Quick Look"
     );
 }
+
+pub(super) fn cursor_at(cx: &mut VisualTestContext, at: gpui::Point<gpui::Pixels>) -> String {
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    shown_cursor(cx)
+}
+
+/// The pointer's shape in the test's one window as it is now.
+pub(super) fn shown_cursor(cx: &mut VisualTestContext) -> String {
+    cx.run_until_parked();
+    let state = cx.cx.update(|cx| cx.debug_state());
+    state["windows"][0]["cursor_style"]
+        .as_str()
+        .unwrap_or("none")
+        .to_owned()
+}

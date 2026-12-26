@@ -49,6 +49,7 @@ pub(crate) enum NameProblem {
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum WorkspacesError {
     #[error("could not read {}: {source}", .path.display())]
+    #[cfg(test)]
     Read {
         path: PathBuf,
         #[source]
@@ -229,6 +230,7 @@ fn parse(bytes: &[u8], path: &Path) -> Result<Workspaces, WorkspacesError> {
 }
 
 /// Read the file; a missing file is simply no workspaces yet.
+#[cfg(test)]
 fn load(path: &Path) -> Result<Workspaces, WorkspacesError> {
     match std::fs::read(path) {
         Ok(bytes) => parse(&bytes, path),
@@ -268,6 +270,7 @@ pub(crate) struct WorkspaceStore {
     workspaces: Workspaces,
     /// Changed before the file finished loading (kept over what was on disk).
     dirty: bool,
+    loaded: bool,
     path: Option<PathBuf>,
     writer: Option<flume::Sender<Vec<SavedWorkspace>>>,
     save_task: Option<Task<()>>,
@@ -284,6 +287,7 @@ impl WorkspaceStore {
         let store = cx.new(|_| Self {
             workspaces: Workspaces::default(),
             dirty: false,
+            loaded: path.is_none(),
             path: path.clone(),
             writer: None,
             save_task: None,
@@ -294,12 +298,13 @@ impl WorkspaceStore {
         };
         let (tx, rx) = flume::bounded::<Workspaces>(1);
         crate::explorer::spawn_thread("workspaces-load", move || {
-            let list = load(&path).unwrap_or_else(|err| {
-                // Keep the broken file for the user to look at; it is replaced on the next save
-                log::warn!("{err}");
-                Workspaces::default()
-            });
-            let _ = tx.send(list);
+            if let Some((value, _)) = crate::json_start::wait(
+                &path,
+                |bytes| parse(bytes, &path).ok(),
+                || tx.is_disconnected(),
+            ) {
+                let _ = tx.send(value);
+            }
         });
         let weak = store.downgrade();
         cx.spawn(async move |cx| {
@@ -307,9 +312,23 @@ impl WorkspaceStore {
                 return;
             };
             let _ = weak.update(cx, |store, cx| {
-                if !store.dirty {
-                    store.workspaces = loaded;
+                let mut merged = loaded;
+                store.loaded = true;
+                if store.dirty {
+                    for item in store.workspaces.list.drain(..) {
+                        if let Some(previous) = merged
+                            .list
+                            .iter_mut()
+                            .find(|other| same_name(&item.name, &other.name))
+                        {
+                            *previous = item;
+                        } else {
+                            merged.list.push(item);
+                        }
+                    }
+                    store.schedule_save(cx);
                 }
+                store.workspaces = merged;
                 cx.notify();
             });
         })
@@ -351,7 +370,7 @@ impl WorkspaceStore {
     }
 
     fn schedule_save(&mut self, cx: &mut Context<Self>) {
-        if self.path.is_none() {
+        if !self.loaded || self.path.is_none() {
             return;
         }
         self.save_task = Some(cx.spawn(async move |this, cx| {

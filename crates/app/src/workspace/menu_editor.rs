@@ -23,8 +23,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, ClickEvent, Context, DragMoveEvent, FocusHandle, KeyBinding, RenderImage,
-    SharedString, Stateful, WeakEntity, Window, actions, div, img, prelude::*, px, svg,
+    AnyElement, App, ClickEvent, Context, DragMoveEvent, Entity, FocusHandle, Focusable as _,
+    KeyBinding, RenderImage, SharedString, Stateful, WeakEntity, Window, actions, div, img,
+    prelude::*, px, svg,
 };
 use rust_i18n::t;
 
@@ -39,6 +40,7 @@ use crate::key_reorder::{KeyMove, MoveEarlier, MoveFirst, MoveLast, MoveLater};
 use crate::keynav::KeyStop as _;
 use crate::menu_layout::{self, BUTTONS, CORE, Token};
 use crate::settings::{Settings, SettingsStore};
+use crate::text_input::{InputEvent, TextInput};
 use crate::theme::{self, UiFont as _};
 
 /// The key context of a row while it has the keyboard.
@@ -85,6 +87,8 @@ pub(in crate::workspace) struct Editor {
     taken: RefCell<HashSet<String>>,
     /// What screen readers were told of the last change.
     said: Option<String>,
+    /// A group name being edited in the footer.
+    group_name: Option<(&'static str, Entity<TextInput>)>,
     /// The page's own focus, which the keys of the page are on until a row has them.
     pub(in crate::workspace) page: FocusHandle,
 }
@@ -100,6 +104,7 @@ impl Editor {
             focus: RefCell::default(),
             taken: RefCell::default(),
             said: None,
+            group_name: None,
             page: cx.focus_handle(),
         }
     }
@@ -222,9 +227,13 @@ impl Change {
     /// layout is the one that draws this menu as it is, so nothing else in it changes.
     fn of(s: &Settings, kind: MenuKind) -> Self {
         let layout = if s.menu_layout.is_empty() {
-            menu_built_layout(kind, &s.menu_pinned)
+            menu_built_layout(kind, &s.commands, &s.menu_pinned)
         } else {
-            menu_layout::resolve(&s.menu_layout, &s.menu_pinned)
+            menu_layout::resolve(
+                &s.menu_layout,
+                &crate::custom_commands::keys(&s.commands),
+                &s.menu_pinned,
+            )
         };
         Self {
             kind,
@@ -241,9 +250,11 @@ impl Change {
         self.layout = menu_layout::without_line(&self.layout, line, |token| match token {
             // In its place are the other programs' items.
             Token::Entry("more_options") if items => true,
-            Token::Entry(key) => owners.contains(&MenuOwner::Entry(key)),
+            Token::Entry(key) | Token::Submenu { key, .. } => {
+                owners.contains(&MenuOwner::Entry(key))
+            }
             Token::Pin(key) => owners.contains(&MenuOwner::Pin(key.clone())),
-            Token::Icon(_) | Token::Line => false,
+            Token::Icon(_) | Token::Line | Token::End => false,
         });
     }
 
@@ -251,8 +262,8 @@ impl Change {
     /// `above`: where it is now.
     fn move_line(&mut self, shown: &[Shown], line: usize, above: &MenuOwner) -> Option<usize> {
         self.drop_line(shown, line);
-        let at = self.index(above)? + 1;
-        self.layout.insert(at, Token::Line);
+        let (layout, at) = menu_layout::with_line(&self.layout, self.index(above)?);
+        self.layout = layout;
         Some(at)
     }
 
@@ -296,7 +307,7 @@ impl Change {
     }
 
     fn save(self, s: &mut Settings) {
-        let built = menu_built_layout(self.kind, &self.pinned);
+        let built = menu_built_layout(self.kind, &s.commands, &self.pinned);
         s.menu_layout = menu_layout::stored(&self.layout, &built);
         s.menu_hidden = self.hidden;
         s.menu_pinned = self.pinned;
@@ -472,7 +483,7 @@ fn add_line(s: &mut Settings, kind: MenuKind) {
                     && up != owner
                     && let Some(at) = change.index(up)
                 {
-                    change.layout.insert(at + 1, Token::Line);
+                    change.layout = menu_layout::with_line(&change.layout, at).0;
                     change.save(s);
                     return;
                 }
@@ -688,7 +699,7 @@ pub(super) fn draw(
     ));
     let menu = menu_panel(editor, &shown, (target, lifted), &weak, cx);
     let hidden = hidden_box(editor, s, &weak, cx);
-    let buttons = footer(&weak);
+    let buttons = footer(editor, s, &shown, &weak);
     let said = editor.said.clone();
     let page = div()
         .id("menu-editor")
@@ -1363,8 +1374,75 @@ fn hidden_row(s: &Settings, key: &str) -> Option<DraggedRow> {
     })
 }
 
-/// "Add separator" and "Reset" under the menu.
-fn footer(weak: &WeakEntity<SettingsPanel>) -> AnyElement {
+/// The user-created groups in the current layout. The command buttons below this list let the
+/// user put a custom command into a group without relying on a drag gesture.
+fn groups_in(s: &Settings) -> Vec<(&'static str, String, Vec<&'static str>)> {
+    let layout = menu_layout::resolve(
+        &s.menu_layout,
+        &crate::custom_commands::keys(&s.commands),
+        &s.menu_pinned,
+    );
+    let mut groups = Vec::new();
+    let mut current = None;
+    for token in layout {
+        match token {
+            Token::Submenu { key, name } => {
+                groups.push((key, name, Vec::new()));
+                current = Some(groups.len() - 1);
+            }
+            Token::End => current = None,
+            Token::Entry(key) => {
+                if let Some(ix) = current {
+                    groups[ix].2.push(key);
+                }
+            }
+            Token::Icon(_) | Token::Pin(_) | Token::Line => {}
+        }
+    }
+    groups
+}
+
+/// Return the keyboard to the editor before removing its text field.
+fn end_group_name(weak: &WeakEntity<SettingsPanel>, save: bool, window: &mut Window, cx: &mut App) {
+    let Some(panel) = weak.upgrade() else {
+        return;
+    };
+    let Some(editor) = panel.read(cx).menu_editor.as_ref() else {
+        return;
+    };
+    let Some((key, input)) = &editor.group_name else {
+        return;
+    };
+    let key = *key;
+    let name = input.read(cx).committed_text().trim().to_owned();
+    if save && name.is_empty() {
+        return;
+    }
+    let page = editor.page.clone();
+    window.focus(&page, cx);
+    if save {
+        edit(weak, cx, |s, kind| {
+            let mut change = Change::of(s, kind);
+            menu_layout::rename_submenu(&mut change.layout, key, &name);
+            change.save(s);
+            None
+        });
+    }
+    panel.update(cx, |panel, cx| {
+        if let Some(editor) = panel.menu_editor.as_mut() {
+            editor.group_name = None;
+        }
+        cx.notify();
+    });
+}
+
+/// "Add separator", user-created groups and "Reset" under the menu.
+fn footer(
+    editor: &Editor,
+    s: &Settings,
+    shown: &[Shown],
+    weak: &WeakEntity<SettingsPanel>,
+) -> AnyElement {
     let add = {
         let weak = weak.clone();
         let label = t!("menuorder.add_line").into_owned();
@@ -1381,7 +1459,8 @@ fn footer(weak: &WeakEntity<SettingsPanel>) -> AnyElement {
         let weak = weak.clone();
         crate::components::Button::new("menu-editor-reset", t!("menupref.reset").into_owned())
             .into_div()
-            .on_click(move |_: &ClickEvent, _, cx: &mut App| {
+            .on_click(move |_: &ClickEvent, window, cx: &mut App| {
+                end_group_name(&weak, false, window, cx);
                 edit(&weak, cx, |s, _| {
                     s.menu_layout.clear();
                     s.menu_hidden.clear();
@@ -1389,12 +1468,235 @@ fn footer(weak: &WeakEntity<SettingsPanel>) -> AnyElement {
                 });
             })
     };
+    let add_group = {
+        let weak = weak.clone();
+        crate::components::Button::new(
+            "menu-editor-add-group",
+            t!("menuorder.add_group").into_owned(),
+        )
+        .into_div()
+        .on_click(move |_: &ClickEvent, _, cx: &mut App| {
+            edit(&weak, cx, |s, kind| {
+                let mut change = Change::of(s, kind);
+                let name = t!("menuorder.group_new").into_owned();
+                let (layout, _) = menu_layout::with_submenu(&change.layout, &name, &change.hidden);
+                change.layout = layout;
+                change.save(s);
+                None
+            });
+        })
+    };
+    let mut groups = div().flex().flex_col().gap(theme::s_4());
+    for (key, name, members) in groups_in(s) {
+        let remove = {
+            let weak = weak.clone();
+            let page = editor.page.clone();
+            crate::components::Button::new(
+                format!("menu-editor-group-remove-{key}"),
+                t!("menuorder.group_apart").into_owned(),
+            )
+            .into_div()
+            .on_click(move |_: &ClickEvent, window, cx: &mut App| {
+                end_group_name(&weak, false, window, cx);
+                window.focus(&page, cx);
+                edit(&weak, cx, move |s, kind| {
+                    let mut change = Change::of(s, kind);
+                    change.layout = menu_layout::taken_apart(&change.layout, key);
+                    change.save(s);
+                    None
+                });
+            })
+        };
+        let drop_weak = weak.clone();
+        let drop_page = editor.page.clone();
+        let mut row = div()
+            .id(SharedString::from(format!("group-drop-{key}")))
+            .debug_selector(move || format!("group-drop-{key}"))
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(theme::s_8())
+            .py(theme::s_4())
+            .rounded(theme::r_4())
+            .drag_over::<DraggedRow>(|style, _, _, _| style.bg(theme::signal_wash()))
+            .on_drop(move |drag: &DraggedRow, window, cx| {
+                // The dragged row leaves this list along with its focus handle.
+                window.focus(&drop_page, cx);
+                edit(&drop_weak, cx, |s, kind| {
+                    let mut change = Change::of(s, kind);
+                    let from = change.take(&drag.owner)?;
+                    let group = change.index(&MenuOwner::Entry(key))?;
+                    if !change.layout[from].goes_inside() {
+                        return Some(t!("menuorder.main_only").into_owned());
+                    }
+                    change.layout = menu_layout::put_in(&change.layout, from, group);
+                    change.save(s);
+                    None
+                });
+            });
+        if let Some((_, input)) = editor
+            .group_name
+            .as_ref()
+            .filter(|(editing, _)| *editing == key)
+        {
+            let save_weak = weak.clone();
+            let input = input.clone();
+            row = row
+                .child(div().w(theme::scaled_px(190.)).child(input.clone()))
+                .child(
+                    crate::components::Button::new(
+                        format!("menu-editor-group-save-{key}"),
+                        t!("owncmd.save").into_owned(),
+                    )
+                    .into_div()
+                    .on_click(move |_: &ClickEvent, window, cx: &mut App| {
+                        end_group_name(&save_weak, true, window, cx);
+                    }),
+                );
+        } else {
+            let rename_weak = weak.clone();
+            let initial = name.clone();
+            row = row.child(div().text_color(theme::text_subtle()).child(name));
+            row = row.child(
+                crate::components::Button::new(
+                    format!("menu-editor-group-rename-{key}"),
+                    t!("menuorder.group_name").into_owned(),
+                )
+                .into_div()
+                .on_click(move |_: &ClickEvent, window, cx: &mut App| {
+                    let input = cx.new(|cx| {
+                        let mut input = TextInput::new(t!("menuorder.group_name").into_owned(), cx);
+                        input.set_text(initial.clone(), cx);
+                        input.select_all_text(cx);
+                        input
+                    });
+                    let keyboard = rename_weak.clone();
+                    window
+                        .subscribe(
+                            &input,
+                            cx,
+                            move |_, event: &InputEvent, window, cx| match event {
+                                InputEvent::Confirm => end_group_name(&keyboard, true, window, cx),
+                                InputEvent::Cancel => end_group_name(&keyboard, false, window, cx),
+                                InputEvent::Changed => {}
+                            },
+                        )
+                        .detach();
+                    window.focus(&input.focus_handle(cx), cx);
+                    let _ = rename_weak.update(cx, |panel, cx| {
+                        if let Some(editor) = panel.menu_editor.as_mut() {
+                            editor.group_name = Some((key, input));
+                            cx.notify();
+                        }
+                    });
+                }),
+            );
+        }
+        row = row.child(remove);
+        // Rows already in a submenu can be returned to the main menu individually.
+        let inside = shown.iter().find_map(|entry| match entry {
+            Shown::Row(item) if item.owner == Some(MenuOwner::Entry(key)) => item.inside.as_ref(),
+            _ => None,
+        });
+        if let Some(inside) = inside {
+            if inside.rows.is_empty() {
+                let hint = if inside.elsewhere {
+                    t!("menuorder.group_elsewhere")
+                } else {
+                    t!("menuorder.group_empty")
+                };
+                row = row.child(
+                    div()
+                        .text_color(theme::text_subtle())
+                        .child(hint.into_owned()),
+                );
+            }
+            let mut seen = std::collections::HashSet::new();
+            for child in &inside.rows {
+                let Shown::Row(child) = child else {
+                    continue;
+                };
+                let Some(owner) = child.owner.clone() else {
+                    continue;
+                };
+                if matches!(&owner,MenuOwner::Entry(id) if crate::custom_commands::is_key(id))
+                    || !seen.insert(owner.clone())
+                {
+                    continue;
+                }
+                let remove_weak = weak.clone();
+                row = row.child(
+                    crate::components::Button::new(
+                        format!("group-member-{key}-{}", owner_key(&owner)),
+                        child.label.clone(),
+                    )
+                    .variant(crate::components::ButtonVariant::Primary)
+                    .into_div()
+                    .on_click(move |_: &ClickEvent, _, cx: &mut App| {
+                        edit(&remove_weak, cx, |s, kind| {
+                            let mut change = Change::of(s, kind);
+                            let from = change.index(&owner)?;
+                            let group = change.index(&MenuOwner::Entry(key))?;
+                            change.layout =
+                                menu_layout::dropped(&change.layout, from, Some(group), None);
+                            change.save(s);
+                            None
+                        });
+                    }),
+                );
+            }
+        }
+        for command in &s.commands {
+            let command_key = command.key();
+            let already = members.contains(&command_key);
+            let weak = weak.clone();
+            let button = crate::components::Button::new(
+                format!("menu-editor-group-command-{}-{}", key, command.id),
+                command.name.clone(),
+            )
+            .variant(if already {
+                crate::components::ButtonVariant::Primary
+            } else {
+                crate::components::ButtonVariant::Standard
+            })
+            .into_div()
+            .on_click(move |_: &ClickEvent, _, cx: &mut App| {
+                edit(&weak, cx, move |s, kind| {
+                    let mut change = Change::of(s, kind);
+                    let Some(from) = change.index(&MenuOwner::Entry(command_key)) else {
+                        return None;
+                    };
+                    let Some(group) = change.index(&MenuOwner::Entry(key)) else {
+                        return None;
+                    };
+                    change.layout = if already {
+                        // Clicking an already selected command takes it back out of the group.
+                        menu_layout::dropped(&change.layout, from, Some(group), None)
+                    } else {
+                        menu_layout::put_in(&change.layout, from, group)
+                    };
+                    change.save(s);
+                    None
+                });
+            });
+            row = row.child(button);
+        }
+        groups = groups.child(row);
+    }
     div()
         .pt(theme::s_8())
         .flex()
+        .flex_col()
         .gap(theme::s_8())
-        .child(add)
-        .child(reset)
+        .child(
+            div()
+                .flex()
+                .gap(theme::s_8())
+                .child(add)
+                .child(add_group)
+                .child(reset),
+        )
+        .child(groups)
         .into_any_element()
 }
 
@@ -1873,7 +2175,7 @@ mod tests {
     fn the_other_menus_follow_the_one_changed_first() {
         let built = Settings::default();
         for changed in MenuKind::ALL {
-            let layout = menu_built_layout(changed, &[]);
+            let layout = menu_built_layout(changed, &[], &[]);
             let s = Settings {
                 menu_layout: layout.iter().map(Token::text).collect(),
                 ..Settings::default()

@@ -118,6 +118,7 @@ pub(super) struct FavoriteDrag {
 /// place.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) enum PlaceRow {
+    Group(String),
     Pinned(PathBuf, usize),
     After(usize),
 }
@@ -125,6 +126,7 @@ pub(super) enum PlaceRow {
 /// Both favorites lists, as saved (`Settings::favorites`, `Settings::pinned`).
 #[derive(Clone, Debug)]
 pub(super) struct PinSnapshot {
+    pub(super) groups: Vec<crate::settings::FavoriteGroup>,
     pub(super) favorites: Option<Vec<std::path::PathBuf>>,
     pub(super) pinned: Vec<std::path::PathBuf>,
 }

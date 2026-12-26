@@ -221,8 +221,12 @@ impl Explorer {
     /// destination first, on the job's thread, so nothing lands on a taken name without a
     /// decision; names the user settled before Continue, still as they were, aren't asked again.
     pub(crate) fn continue_admin(&mut self, job: u64, cx: &mut Context<Self>) {
-        if let Some((op, progress, answers)) = OpCenter::continue_admin(cx, job) {
-            self.run_elevated(op, Some((job, progress)), answers, cx);
+        if let Some((op, progress, answers, placed)) = OpCenter::continue_admin(cx, job) {
+            let names = match placed {
+                Some(placed) => super::ops::Names::Placed(placed),
+                None => super::ops::Names::Ask(answers),
+            };
+            self.run_elevated(op, Some((job, progress)), names, cx);
         }
         cx.notify();
     }
@@ -231,7 +235,7 @@ impl Explorer {
     /// does: settling names, the engine's run).
     #[cfg(test)]
     pub(crate) fn run_elevated_for_test(&mut self, op: FileOp, cx: &mut Context<Self>) {
-        self.run_elevated(op, None, Vec::new(), cx);
+        self.run_elevated(op, None, super::ops::Names::Ask(Vec::new()), cx);
     }
 }
 

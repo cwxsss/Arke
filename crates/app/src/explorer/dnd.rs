@@ -1965,6 +1965,12 @@ fn moved<T: 'static>(
     let (target, dest) = place.seen(&drag, cx);
     let decision = drag.decide(target, zone, dest.as_deref(), window, cx);
     report(place, Some((zone, decision, dest.as_deref())), e, cx);
+    if drag.source == Source::External
+        && hovered_at(pos, cx).is_some_and(|answers| answers.key == place.key)
+    {
+        let may = place.tab.is_some() && drag.in_temp && can_wait(decision.op);
+        crate::platform::sys::let_drop_wait(may);
+    }
     let Some(tab) = &place.tab else {
         return;
     };
@@ -2102,6 +2108,48 @@ fn let_go_on_read(
         let key = label.key();
         say_error(runner, t!(key).into_owned(), cx);
     }
+}
+
+/// Whether a drop doing `op` can start before its program has made the files.
+const fn can_wait(op: Op) -> bool {
+    matches!(op, Op::Transfer(_) | Op::Ask { .. })
+}
+
+/// Continues a drop after an archive manager has made its files in the background.
+fn wait_for_files(
+    mut drag: FileDrag,
+    (decision, dest): (DropDecision, Option<PathBuf>),
+    coming: flume::Receiver<(Vec<PathBuf>, bool)>,
+    (runner, shown): (Entity<Explorer>, Option<Entity<Explorer>>),
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let mut waited = Waited {
+        modifiers: window.modifiers(),
+        button: drag_button(drag.source, cx),
+        at: window.mouse_position(),
+        held: false,
+        virtual_files: None,
+    };
+    log::info!("drop {} items, not made yet", drag.paths.len());
+    finish_drop(cx);
+    window
+        .spawn(cx, async move |cx| {
+            let Ok((paths, held)) = coming.recv_async().await else {
+                log::info!("the dropped files weren't made");
+                return;
+            };
+            if paths.is_empty() {
+                return;
+            }
+            drag.paths = Arc::new(paths);
+            waited.held = held;
+            drag.waited = Some(waited);
+            let _ = cx.update(|window, cx| {
+                apply(drag, decision, dest, &runner, shown.as_ref(), window, cx);
+            });
+        })
+        .detach();
 }
 
 /// Shows `error` in the tab `runner`.
@@ -2520,6 +2568,23 @@ pub(crate) fn apply(
     window: &mut Window,
     cx: &mut App,
 ) {
+    if drag.source == Source::External
+        && drag.waited.is_none()
+        && can_wait(decision.op)
+        && let Some(coming) = crate::platform::sys::files_after_drop(hold_temp_drop)
+    {
+        let dest_copy = dest.clone();
+        let shown_copy = shown.cloned();
+        wait_for_files(
+            drag,
+            (decision, dest_copy),
+            coming,
+            (runner.clone(), shown_copy),
+            window,
+            cx,
+        );
+        return;
+    }
     let modifiers = drag.modifiers(window);
     log::info!(
         "drop {} items ({:?}) on {} (right {}, Alt {}, Ctrl {}, Shift {}; {:?}): {:?}",
@@ -2559,6 +2624,7 @@ pub(crate) fn apply(
     let paths = Arc::unwrap_or_clone(paths);
     // A program's placeholder folders go through the shell's copy, at once (#699).
     if source == Source::External
+        && waited.is_none()
         && let Some(dest) = dest.as_deref()
         && may_be_placeholders(decision.op, allowed, dest)
         && let Some(result) = crate::platform::sys::copy_placeholders(&paths, dest)

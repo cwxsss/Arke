@@ -52,7 +52,7 @@ pub enum RemoteError {
     /// The server's key is not the one seen before: possibly an attack.
     #[error("{}", t!("remote.host_changed", host = .0.host))]
     HostKeyChanged(HostKey),
-    /// Credentials would go out unencrypted (Basic auth over plain HTTP).
+    /// Credentials would go out unencrypted (Basic auth over plain HTTP, FTP).
     #[error("{}", t!("remote.insecure"))]
     Insecure,
     /// The HTTPS certificate is not trusted by Windows.

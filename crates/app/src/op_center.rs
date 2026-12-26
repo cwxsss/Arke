@@ -157,6 +157,9 @@ pub(crate) enum AdminPhase {
 pub(crate) struct AdminAsk {
     /// What runs as administrator: the refused items.
     pub(crate) op: crate::shell::FileOp,
+    /// Exact placement for refused children of a copied/moved folder, so successful siblings are
+    /// not copied again on the administrator retry.
+    pub(crate) placed: Option<Box<crate::shell::SettledOp>>,
     /// Items the operation had in all. More than one: the card counts them and offers Skip.
     pub(crate) of: usize,
     /// Items it finished without permission.
@@ -982,6 +985,7 @@ impl OpCenter {
         cx: &mut App,
         id: u64,
         op: crate::shell::FileOp,
+        placed: Option<Box<crate::shell::SettledOp>>,
         done: usize,
         pane: EntityId,
     ) {
@@ -996,6 +1000,7 @@ impl OpCenter {
                 job.admin = Some(AdminAsk {
                     of: job.subject.as_ref().map_or(1, |(_, count)| *count),
                     op,
+                    placed,
                     done,
                     phase: AdminPhase::Asking,
                     pane,
@@ -1014,6 +1019,7 @@ impl OpCenter {
         crate::shell::FileOp,
         Arc<OpProgress>,
         crate::explorer::Answers,
+        Option<Box<crate::shell::SettledOp>>,
     )> {
         if !cx.has_global::<Self>() {
             return None;
@@ -1023,6 +1029,7 @@ impl OpCenter {
             let admin = job.admin.as_mut().filter(|a| a.asks())?;
             admin.phase = AdminPhase::Approving;
             let op = admin.op.clone();
+            let placed = admin.placed.clone();
             let progress = Arc::new(OpProgress::default());
             job.progress = Arc::clone(&progress);
             job.state = JobState::Running;
@@ -1032,7 +1039,7 @@ impl OpCenter {
             job.was_queued = false;
             job.stopping_since = None;
             job.paused_at = None;
-            Some((op, progress, job.answers.clone()))
+            Some((op, progress, job.answers.clone(), placed))
         });
         if started.is_some() {
             Self::keep_ticking(cx);

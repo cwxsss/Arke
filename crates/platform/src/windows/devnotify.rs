@@ -540,12 +540,21 @@ extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
 /// Starts the device notification thread. Drive events arrive on the returned channel.
 pub fn start() -> flume::Receiver<DriveEvent> {
     let (tx, rx) = flume::unbounded();
+    let _ = TELL.set(tx.clone());
     crate::spawn_thread("device-notify", move || {
         if let Err(err) = run(tx) {
             log::warn!("removal notices unavailable: {err}");
         }
     });
     rx
+}
+
+static TELL: std::sync::OnceLock<flume::Sender<DriveEvent>> = std::sync::OnceLock::new();
+
+pub(crate) fn tell_changed() {
+    if let Some(tx) = TELL.get() {
+        let _ = tx.send(DriveEvent::Changed);
+    }
 }
 
 fn run(events: flume::Sender<DriveEvent>) -> windows::core::Result<()> {

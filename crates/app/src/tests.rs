@@ -75,6 +75,7 @@ mod live_recycle;
 mod made_undo;
 mod menu_content;
 mod menu_customize;
+mod menu_groups;
 mod menu_parts;
 mod motion;
 mod notice_timeout;
@@ -82,6 +83,7 @@ mod op_pause;
 mod open_ahead;
 mod open_many;
 mod ops_panel;
+mod own_commands;
 mod page_filter;
 mod paper_folders;
 mod paste_data;
@@ -545,6 +547,7 @@ struct FakeShell {
     /// Programs started (program, command line after it), for the external copy and preview
     /// programs.
     program_runs: Mutex<Vec<(PathBuf, String)>>,
+    command_dirs: Mutex<Vec<PathBuf>>,
     /// Starting a program fails, as when its exe is gone (it is still recorded).
     program_fails: std::sync::atomic::AtomicBool,
     /// Lines written to named pipes (pipe, line), for the external preview program.
@@ -1056,7 +1059,7 @@ impl Shell for FakeShell {
         (self.file_op(op, owner), undo)
     }
 
-    fn net_connect(&self, request: &crate::shell::NetConnect) -> Result<(), ShellError> {
+    fn net_connect(&self, request: &crate::shell::NetConnect) -> Result<Option<u32>, ShellError> {
         assert!(
             !arke_core::fs::is_ui_thread(),
             "net_connect called on the UI thread"
@@ -1068,7 +1071,7 @@ impl Shell for FakeShell {
                 Err(crate::shell::NetError::BadLogin.into())
             }
             // Connects, but Windows refuses to keep the credentials (error 5).
-            _ => Ok(()),
+            _ => Ok(None),
         }
     }
 
@@ -1935,6 +1938,16 @@ impl Shell for FakeShell {
             return Err(std::io::Error::from(std::io::ErrorKind::NotFound).into());
         }
         Ok(())
+    }
+
+    fn run_command(
+        &self,
+        program: &Path,
+        args: &std::ffi::OsStr,
+        dir: &Path,
+    ) -> Result<(), ShellError> {
+        self.command_dirs.lock().push(dir.to_path_buf());
+        self.run_program(program, args)
     }
 
     fn write_pipe(&self, pipe: &str, line: &str) -> Result<(), ShellError> {

@@ -86,6 +86,17 @@ pub(super) enum SidebarAction {
     MoveToList(PathBuf),
     /// Move a pinned list entry up to the tiles.
     MoveToTiles(PathBuf),
+    /// Creates an automatically named group containing this favorite.
+    CreateFavoriteGroup(PathBuf),
+    /// Adds the favorite to a named group, or removes it from its current group when `None`.
+    MoveFavoriteToGroup {
+        path: PathBuf,
+        group: Option<String>,
+    },
+    /// Removes the group while leaving its favorite rows in place.
+    RemoveFavoriteGroup(String),
+    /// Folds or unfolds a sidebar group.
+    RenameFavoriteGroup(String),
     /// "Show all as list" in the Favorites heading's menu, checked while every favorite is a row
     /// of the list (`true`): picked, they all go to the list, or back to the tiles (#924).
     FavoritesAsList(bool),
@@ -157,6 +168,9 @@ pub(super) enum SidebarAction {
     /// folder) off the sidebar on its own (#670, #688, #855, #947, #376); "Show hidden items" in
     /// the sidebar's menus puts it back.
     HidePlace(PathBuf),
+    /// Move a This PC or Network place in the persisted order.
+    MovePlaceEarlier(PathBuf),
+    MovePlaceLater(PathBuf),
     /// Remove from the sidebar Network section.
     ForgetShare(PathBuf),
     /// Remove a saved SFTP/WebDAV location (and its saved password).

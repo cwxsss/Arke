@@ -155,6 +155,7 @@ impl Shelf {
 pub(crate) enum ShelfError {
     /// The file exists but could not be read.
     #[error("could not read {}: {source}", .path.display())]
+    #[cfg(test)]
     Read {
         /// The file being read.
         path: PathBuf,
@@ -214,6 +215,7 @@ fn parse(bytes: &[u8], path: &Path) -> Result<Shelf, ShelfError> {
 }
 
 /// Reads the file; a missing file is an empty shelf.
+#[cfg(test)]
 pub(crate) fn load(path: &Path) -> Result<Shelf, ShelfError> {
     match std::fs::read(path) {
         Ok(bytes) => parse(&bytes, path),
@@ -254,6 +256,7 @@ pub(crate) struct ShelfStore {
     path: Option<PathBuf>,
     /// The file has been read
     loaded: bool,
+    pending_save: bool,
     /// Cleared or removed before the file arrived: those changes win over the file
     edited: bool,
     /// Keys of items being moved out; they leave once gone from their old place
@@ -275,6 +278,7 @@ impl ShelfStore {
             shelf: Shelf::default(),
             path: path.clone(),
             loaded: path.is_none(),
+            pending_save: false,
             edited: false,
             moving: HashSet::new(),
             writer: None,
@@ -287,15 +291,19 @@ impl ShelfStore {
         };
         let (tx, rx) = flume::bounded::<Shelf>(1);
         crate::explorer::spawn_thread("shelf-load", move || {
-            let shelf = load(&path).unwrap_or_else(|err| {
-                log::warn!("{err}");
-                Shelf::default()
-            });
-            let _ = tx.send(shelf);
+            if let Some((value, _)) = crate::json_start::wait(
+                &path,
+                |bytes| parse(bytes, &path).ok(),
+                || tx.is_disconnected(),
+            ) {
+                let _ = tx.send(value);
+            }
         });
         let weak = store.downgrade();
         cx.spawn(async move |cx| {
-            let shelf = rx.recv_async().await.unwrap_or_default();
+            let Ok(shelf) = rx.recv_async().await else {
+                return;
+            };
             let _ = weak.update(cx, |store, cx| store.finish_loading(shelf, cx));
         })
         .detach();
@@ -323,6 +331,9 @@ impl ShelfStore {
             self.shelf = loaded;
         }
         self.loaded = true;
+        if std::mem::take(&mut self.pending_save) {
+            self.schedule_save(cx);
+        }
         cx.notify();
     }
 
@@ -419,6 +430,10 @@ impl ShelfStore {
     }
 
     fn schedule_save(&mut self, cx: &mut Context<Self>) {
+        if !self.loaded {
+            self.pending_save = true;
+            return;
+        }
         if self.path.is_none() {
             return;
         }

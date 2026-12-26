@@ -265,6 +265,42 @@ impl Workspace {
                     );
                 });
             }
+            SidebarAction::CreateFavoriteGroup(path) => {
+                let places = Arc::clone(&self.active_view().read(cx).places);
+                let mut created = None;
+                SettingsStore::global(cx).update(cx, |s, cx| {
+                    s.update(
+                        |st| {
+                            created = st.add_favorite_group_with_name(
+                                &rust_i18n::t!("sidebar.group_name"),
+                                &path,
+                                &places,
+                            );
+                        },
+                        cx,
+                    );
+                });
+                if let Some(name) = created {
+                    self.rename_group(name, window, cx);
+                }
+            }
+            SidebarAction::MoveFavoriteToGroup { path, group } => {
+                let places = Arc::clone(&self.active_view().read(cx).places);
+                SettingsStore::global(cx).update(cx, |s, cx| {
+                    s.update(
+                        |st| {
+                            st.move_favorite_to_group_with_places(&path, group.as_deref(), &places)
+                        },
+                        cx,
+                    );
+                });
+            }
+            SidebarAction::RemoveFavoriteGroup(name) => {
+                SettingsStore::global(cx).update(cx, |s, cx| {
+                    s.update(|st| st.remove_favorite_group(&name), cx);
+                });
+            }
+            SidebarAction::RenameFavoriteGroup(name) => self.rename_group(name, window, cx),
             SidebarAction::HistoryJump {
                 pane,
                 back,
@@ -344,6 +380,12 @@ impl Workspace {
                     s.update(|st| st.set_place_hidden(&path, true), cx);
                 });
             }
+            SidebarAction::MovePlaceEarlier(path) => {
+                self.move_place_in_order(path, false, cx);
+            }
+            SidebarAction::MovePlaceLater(path) => {
+                self.move_place_in_order(path, true, cx);
+            }
             SidebarAction::ForgetShare(share) => {
                 SettingsStore::global(cx).update(cx, |s, cx| {
                     s.update(|st| st.forget_share(&share), cx);
@@ -366,6 +408,29 @@ impl Workspace {
             }
         }
         cx.notify();
+    }
+
+    fn move_place_in_order(&mut self, path: PathBuf, later: bool, cx: &mut Context<Self>) {
+        let places = Arc::clone(&self.active_view().read(cx).places);
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| {
+                    let ordered = super::tree::visible_peers(&places, st, &path);
+                    let Some(at) = ordered.iter().position(|place| place.path == path) else {
+                        return;
+                    };
+                    let target = if later {
+                        at + 1
+                    } else {
+                        at.checked_sub(1).unwrap_or(at)
+                    };
+                    if let Some(passed) = ordered.get(target) {
+                        crate::layout::move_place_beside(st, &places, &path, &passed.path, later);
+                    }
+                },
+                cx,
+            );
+        });
     }
 
     /// Moves every tab showing a folder on `drive` to the user folder, so nothing in Arke keeps

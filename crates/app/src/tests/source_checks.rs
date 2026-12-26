@@ -828,9 +828,9 @@ const DROPS: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "workspace/menu_editor.rs",
-        2,
+        3,
         0,
-        "the menu order page's menu and its box of hidden entries: rows reordered",
+        "menu, hidden entries and custom groups take menu rows only",
     ),
     (
         "workspace/panes.rs",
@@ -1460,6 +1460,14 @@ const SHARED_STATE: &[(&str, &str)] = &[
     (
         "commands.rs KEPT",
         "the keys shown in menu rows, each kept once as a text; never drawn itself",
+    ),
+    (
+        "commands.rs OWN",
+        "the custom commands currently offered; menu views redraw through their settings owner",
+    ),
+    (
+        "custom_commands.rs KEPT",
+        "interned custom command keys; they are stable menu identifiers, never drawn themselves",
     ),
     (
         "thumb_host.rs PDF_MISSING",
@@ -2211,6 +2219,7 @@ const TEST_HOOKS: &[(&str, &str)] = &[
         REACHES,
     ),
     // Stands in for security software that refuses Arke's own copy of a file.
+    ("platform/windows/fast_copy.rs refuse_eas_for_test", SETS_UP),
     ("platform/windows/fast_copy.rs refuse_for_test", SETS_UP),
     // Stands in for a drive that refuses copy flags (Remote Desktop's redirected drives, #1804),
     // which a test can't have.
@@ -2332,7 +2341,7 @@ const ASKS_FOR_A_SERVER: &[(&str, usize, &str)] = &[
     ),
     (
         "app/net_dialog.rs",
-        4,
+        5,
         "the dialog a server is added and signed in with",
     ),
     (
@@ -2376,7 +2385,11 @@ const ASKS_FOR_A_SERVER: &[(&str, usize, &str)] = &[
         1,
         "the name of a saved server",
     ),
-    ("core/remote.rs", 1, "where it is defined"),
+    (
+        "core/remote.rs",
+        2,
+        "the definition and removal of user names from logged server URLs",
+    ),
     (
         "core/site.rs",
         2,

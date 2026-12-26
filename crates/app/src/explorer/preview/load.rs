@@ -479,13 +479,61 @@ fn photo_data(photo: arke_core::thumbs::Photo) -> PreviewData {
     })
 }
 
+/// Cases [`shell_picture`] logged as having no size to give in this run.
+static NO_SIZE_LOGGED: arke_core::once::Seen = arke_core::once::Seen::new();
+
+/// A picture Arke has no decoder for (HEIC, AVIF, JPEG XL), or can't decode (too big, or damaged
+/// as far as it is concerned): the picture Windows' provider for it makes (#1392, #1657), at the
+/// preview's size, in the thumbnail host. With no provider there is none and the preview is
+/// empty. That picture's size isn't the file's ([`shows_pixel_size`]), but the file's own is read
+/// from its header where Arke reads that (JPEG XL's, #1661, and a picture it decodes elsewhere)
+/// and given instead, so the details and the zoom are the file's. A JPEG XL file whose header
+/// can't be read has no size to give, and no preview; another picture then keeps the size of
+/// the one Windows made.
+fn shell_picture(fs: &dyn Fs, shell: &dyn Shell, path: &Path, entry: &Entry) -> PreviewData {
+    let Some(picture) = shell.video_thumbnail(path, IMAGE_SIDE).ok().flatten() else {
+        return PreviewData::Nothing;
+    };
+    let jxl = arke_core::filetype::is_jxl_extension(entry.extension());
+    if !jxl && !arke_core::filetype::can_read_photo_header(entry) {
+        return picture_data(picture);
+    }
+    let cache = crate::media::thumb_cache();
+    let meta = arke_core::photo_meta::load(cache, fs, path, entry.modified, entry.size);
+    if meta.aspect().is_none() {
+        return if jxl {
+            // Windows made a picture but there is no size to give it: say so once, so the log
+            // tells this from a picture Windows made none of.
+            if NO_SIZE_LOGGED.first("jxl") {
+                log::info!(
+                    "preview: {} has no readable size (header not a JPEG XL one, or the read \
+                     failed), so no preview; it is read again next time",
+                    path.display()
+                );
+            }
+            PreviewData::Nothing
+        } else {
+            picture_data(picture)
+        };
+    }
+    crate::media::to_render_image(picture).map_or(PreviewData::Nothing, |image| {
+        PreviewData::Image {
+            image,
+            width: meta.width,
+            height: meta.height,
+            info: None,
+        }
+    })
+}
+
 /// Whether an image preview's size is the file's own, to show as its dimensions: not for the
 /// picture that stands for a video, an audio file or a design file, nor for a drawing (SVG), which
 /// has no pixel size of its own.
 pub(super) fn shows_pixel_size(path: &Path, entry: &Entry) -> bool {
     !matches!(known_kind(path, entry), FileKind::Video | FileKind::Audio)
         && entry.extension() != "svg"
-        && !arke_core::filetype::is_shell_image_extension(entry.extension())
+        && (!arke_core::filetype::is_shell_image_extension(entry.extension())
+            || arke_core::filetype::is_jxl_extension(entry.extension()))
         && arke_core::filetype::design_file(entry.extension()).is_none()
 }
 
@@ -677,8 +725,10 @@ pub(super) fn load(
         .filter(|_| arke_core::filetype::can_design_thumbnail(entry))
         .filter(|_| !off_disk(path))
     {
+        // None of its own: the picture the type's provider makes (the program that made the file
+        // registers one), as the icons view asks it.
         return arke_core::thumbs::design_thumbnail(fs, path, design, IMAGE_SIDE)
-            .map_or(PreviewData::Nothing, picture_data);
+            .map_or_else(|| windows_picture(fs, shell, path, entry), picture_data);
     }
     // A camera raw file: the preview it carries (#333), as in the icons view, with the raw
     // file's size and capture info. Not on a server, where opening it could fetch all of it.
@@ -688,22 +738,39 @@ pub(super) fn load(
     }
     match kind {
         FileKind::Image if entry.extension() == "svg" => load_svg(fs, svg, path, size),
-        // A picture Arke has no decoder for (HEIC): the picture Windows' provider for it makes
-        // (#1392), at the preview's size, in the thumbnail host. It has no pixel size of its own to
-        // show ([`shows_pixel_size`]); with no provider there is none and the preview is empty.
-        FileKind::Image if arke_core::filetype::can_shell_image_thumbnail(entry) => shell
-            .video_thumbnail(path, IMAGE_SIDE)
-            .ok()
-            .flatten()
-            .map_or(PreviewData::Nothing, picture_data),
+        FileKind::Image if arke_core::filetype::can_shell_image_thumbnail(entry) => {
+            windows_picture(fs, shell, path, entry)
+        }
+        // Too big for Arke to decode itself: Windows' picture, as the thumbnail is (#824). Not on a
+        // server, where making it could fetch all of the file.
+        FileKind::Image
+            if arke_core::filetype::can_oversized_thumbnail(entry) && !off_disk(path) =>
+        {
+            shell_picture(fs, shell, path, entry)
+        }
         FileKind::Image if size <= arke_core::filetype::MAX_THUMBNAIL_SOURCE => {
             let Ok(bytes) = fs.read(path, arke_core::filetype::MAX_THUMBNAIL_SOURCE) else {
                 return PreviewData::Nothing;
             };
-            arke_core::thumbs::decode_photo(&bytes, IMAGE_SIDE)
-                .map_or(PreviewData::Nothing, photo_data)
+            match arke_core::thumbs::decode_photo(&bytes, IMAGE_SIDE) {
+                Ok(photo) => photo_data(photo),
+                Err(error) => {
+                    note_undecoded(path, size, &error);
+                    // The thumbnail asks Windows for a picture Arke can't decode (#751, #824);
+                    // so does the preview.
+                    windows_picture(fs, shell, path, entry)
+                }
+            }
         }
-        FileKind::Pdf => load_pdf(shell, path, 0, pdf_target),
+        FileKind::Pdf => match load_pdf(shell, path, 0, pdf_target) {
+            // Windows can't draw it, or lacks what it draws PDFs with: the first page as a PDF
+            // program's thumbnail provider makes it (#2608), as in the icons view.
+            PreviewData::Unreadable(why) => match windows_picture(fs, shell, path, entry) {
+                PreviewData::Nothing => PreviewData::Unreadable(why),
+                picture => picture,
+            },
+            page => page,
+        },
         // A frame, or an audio file's cover art, as in the icons view (made by Windows in the
         // thumbnail host). The picture's size is not the file's, so no dimensions are shown for
         // it ([`shows_pixel_size`]).
@@ -754,6 +821,36 @@ pub(super) fn load(
             })
         }
         _ => PreviewData::Nothing,
+    }
+}
+
+/// Files [`note_undecoded`] already logged in this run.
+static UNDECODED_LOGGED: arke_core::once::Seen = arke_core::once::Seen::new();
+
+/// Logs why an ordinary picture could not be decoded for the preview, once per file: the preview
+/// is made again as the selection comes back to it.
+fn note_undecoded(path: &Path, size: u64, error: &arke_core::thumbs::DecodeError) {
+    if UNDECODED_LOGGED.first(&format!("{} {size}", path.display())) {
+        log::info!(
+            "preview: {} ({size} bytes) not decoded: {error}",
+            path.file_name()
+                .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+        );
+    }
+}
+
+/// The picture Windows makes ([`shell_picture`]) of a file Arke has none of itself, for a file on
+/// this disk (not a server, and not a cloud placeholder, which making it would download) of a
+/// size Windows is asked about for a thumbnail. Nothing for any other, or without a provider.
+fn windows_picture(fs: &dyn Fs, shell: &dyn Shell, path: &Path, entry: &Entry) -> PreviewData {
+    let may_try = !off_disk(path)
+        && !entry.is_cloud_placeholder()
+        && entry.size > 0
+        && entry.size <= arke_core::filetype::MAX_OVERSIZED_SOURCE;
+    if may_try {
+        shell_picture(fs, shell, path, entry)
+    } else {
+        PreviewData::Nothing
     }
 }
 

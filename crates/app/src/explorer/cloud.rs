@@ -171,7 +171,7 @@ impl ProviderReads {
                 Some(CloudSync::OnlineOnly) => {
                     self.online.insert(Arc::clone(name));
                 }
-                Some(CloudSync::NotSynced) | None => {}
+                Some(CloudSync::NotSynced | CloudSync::Excluded) | None => {}
             }
         }
         self.inflight = false;

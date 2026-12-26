@@ -166,6 +166,36 @@ impl Sidebar {
             .into_any_element()
     }
 
+    fn favorite_group_header(
+        &self,
+        name: &str,
+        collapsed: bool,
+        _cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let group = name.to_owned();
+        let selector_group = group.clone();
+        if let Some(input) = self.group_rename_box(name) {
+            return div().h(theme::h_ctl()).child(input).into_any_element();
+        }
+        div()
+            .id(SharedString::from(format!("favorite-group-{name}")))
+            .debug_selector(move || format!("favorite-group-{selector_group}"))
+            .px(theme::s_8())
+            .py(theme::s_4())
+            .mt(theme::s_4())
+            .rounded(theme::r_4())
+            .text_size(theme::fs_12())
+            .text_color(theme::text_muted())
+            .cursor_pointer()
+            .child(format!("{} {name}", if collapsed { "▸" } else { "▾" }))
+            .on_click(self.on_window(move |_, _: &ClickEvent, _, cx| {
+                SettingsStore::global(cx).update(cx, |store, cx| {
+                    store.update(|settings| settings.toggle_favorite_group(&group), cx);
+                });
+            }))
+            .into_any_element()
+    }
+
     /// A favorite taken from the list is dragged: the tiles show they take it.
     pub(super) fn list_invites_tiles(&self, cx: &App) -> bool {
         self.favorite_drag.pin_dragging
@@ -320,15 +350,41 @@ impl Sidebar {
         let mut pinned_rows = Vec::new();
         let mut pinned_keys: Vec<PlaceRow> = Vec::new();
         let listed: &[PathBuf] = if list_hidden || folded { &[] } else { &pinned };
+        // A collapsed group still contributes its heading. Keep the original index for drops.
+        let settings = &SettingsStore::global(cx).read(cx).settings;
+        let mut visible = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for (ix, path) in listed.iter().enumerate() {
+            if let Some(group) = settings
+                .favorite_groups
+                .iter()
+                .find(|g| g.items.contains(path))
+            {
+                if seen.insert(&group.name) {
+                    visible.push((ix, path, Some(group.name.clone()), group.collapsed));
+                    if !group.collapsed {
+                        visible.extend(
+                            listed
+                                .iter()
+                                .enumerate()
+                                .filter(|(i, p)| *i != ix && group.items.contains(p))
+                                .map(|(i, p)| (i, p, None, false)),
+                        );
+                    }
+                }
+            } else {
+                visible.push((ix, path, None, false));
+            }
+        }
         // Named and drawn as on a tile: a drive is "Local Disk (C:)" with its icon, not "C:\"
         // with a folder's (#371). Named first, with the places and the names borrowed rather than
         // copied on every frame: drawing the rows needs `cx` to itself.
         let looks: Vec<(String, Option<Icon>)> = {
             let settings = &SettingsStore::global(cx).read(cx).settings;
             let places = self.places(cx);
-            listed
+            visible
                 .iter()
-                .map(|path| {
+                .map(|(_, path, _, _)| {
                     let label = settings
                         .favorite_names
                         .get(&crate::place_names::key(path))
@@ -336,7 +392,7 @@ impl Sidebar {
                         .unwrap_or_else(|| favorite_default(&settings.place_names, places, path));
                     let icon = places
                         .iter()
-                        .find(|p| p.path == *path)
+                        .find(|p| p.path == **path)
                         .map(|p| place_icon(p.kind));
                     (label, icon)
                 })
@@ -344,27 +400,34 @@ impl Sidebar {
         };
         let files: Vec<bool> = {
             let settings = &SettingsStore::global(cx).read(cx).settings;
-            listed
+            visible
                 .iter()
-                .map(|p| settings.is_favorite_file(p))
+                .map(|(_, p, _, _)| settings.is_favorite_file(p))
                 .collect()
         };
         // A folder's own icon (#274) on its row too, as on its tile (#1162). Files have none.
         let customs: Vec<Option<Arc<gpui::RenderImage>>> = {
-            let folders = listed
+            let folders = visible
                 .iter()
                 .zip(&files)
                 .filter(|&(_, &file)| !file)
-                .map(|(path, _)| path.as_path());
+                .map(|((_, path, _, _), _)| path.as_path());
             let mut found = self.favorite_icons(folders, theme::icon(), cx).into_iter();
             files
                 .iter()
                 .map(|&file| if file { None } else { found.next().flatten() })
                 .collect()
         };
-        for (ix, (((path, (label, icon)), file), custom)) in
-            listed.iter().zip(looks).zip(files).zip(customs).enumerate()
+        for ((((ix, path, group, collapsed), (label, icon)), file), custom) in
+            visible.into_iter().zip(looks).zip(files).zip(customs)
         {
+            if let Some(group) = group {
+                pinned_rows.push(self.favorite_group_header(&group, collapsed, cx));
+                pinned_keys.push(PlaceRow::Group(group));
+                if collapsed {
+                    continue;
+                }
+            }
             let row_at = pinned_rows.len();
             if file {
                 // A file (#348): a row of its own, which opens it.
@@ -391,9 +454,11 @@ impl Sidebar {
             );
             // The list row itself (not its expanded children) is draggable: reorder or drop onto tiles.
             let row = pinned_rows.remove(row_at);
-            pinned_rows.insert(row_at, self.pin_list_row(ix, path, (label, file), row, cx));
-            pinned_keys
-                .extend((0..pinned_rows.len() - row_at).map(|n| PlaceRow::Pinned(path.clone(), n)));
+            let row = self.pin_list_row(ix, path, (label, file), row, cx);
+            pinned_rows.insert(row_at, row);
+            pinned_keys.extend(
+                (0..pinned_rows.len() - row_at).map(|n| PlaceRow::Pinned((*path).clone(), n)),
+            );
         }
         let mut out = Vec::new();
         if heading {
@@ -659,11 +724,18 @@ impl Sidebar {
         .into_any_element()
     }
 
+    fn group_rename_box(&self, name: &str) -> Option<Entity<TextInput>> {
+        self.favorite_rename
+            .as_ref()
+            .filter(|r| r.group && r.default == name)
+            .map(|r| r.input.clone())
+    }
+
     /// The box to draw for `path` while it is the favorite being renamed.
     pub(crate) fn favorite_rename_box(&self, path: &Path) -> Option<Entity<TextInput>> {
         self.favorite_rename
             .as_ref()
-            .filter(|r| r.path == path)
+            .filter(|r| !r.group && r.path == path)
             .map(|r| r.input.clone())
     }
 }
@@ -679,6 +751,7 @@ fn favorite_default(names: &crate::place_names::Names, places: &[Place], path: &
 
 /// A favorite being renamed in place, and the box it is typed in.
 pub(in crate::workspace) struct FavoriteRename {
+    group: bool,
     path: PathBuf,
     /// Its name without one of its own; typing it (or nothing) brings it back.
     default: String,
@@ -727,7 +800,10 @@ fn header_entries(
 ) -> Vec<(PathBuf, String, Icon)> {
     let mut paths = settings.tiles(places);
     paths.extend(settings.pinned.iter().cloned());
-    paths.retain(|path| is_location(places, path) == locations);
+    // An explicitly grouped known folder belongs under its group in the top bar.
+    paths.retain(|path| {
+        (is_location(places, path) && settings.favorite_group_name(path).is_none()) == locations
+    });
     named(settings, places, paths)
 }
 
@@ -901,14 +977,74 @@ impl Workspace {
         let entries = header_entries(settings, places, false);
         let last = entries.last().map(|(path, _, _)| path.clone());
         let current = self.sidebar.read(cx).here(cx);
-        let buttons = entries
-            .into_iter()
-            .enumerate()
-            .map(|(ix, (path, label, icon))| {
-                let file = settings.is_favorite_file(&path);
-                let selected = current.as_ref() == Some(&path);
-                self.top_favorite_button(ix, (path, label, icon), file, selected, cx)
-            });
+        // Group at the first member's slot. Keep original slot numbers so sorting across
+        // tiles and the pinned list still resolves each drop by its path.
+        let mut buttons = Vec::new();
+        let mut shown = std::collections::HashSet::new();
+        for (ix, (path, label, icon)) in entries.iter().enumerate() {
+            let favorite = |ix, path: &PathBuf, label: &String, icon: Icon| {
+                self.top_favorite_button(
+                    ix,
+                    (path.clone(), label.clone(), icon),
+                    settings.is_favorite_file(path),
+                    current.as_ref() == Some(path),
+                    cx,
+                )
+            };
+            let Some(group) = settings
+                .favorite_groups
+                .iter()
+                .find(|g| g.items.contains(path))
+            else {
+                buttons.push(favorite(ix, path, label, *icon));
+                continue;
+            };
+            if !shown.insert(&group.name) {
+                continue;
+            }
+            let name = group.name.clone();
+            let target = name.clone();
+            if let Some(input) = self.sidebar.read(cx).group_rename_box(&name) {
+                buttons.push(
+                    div()
+                        .w(theme::scaled_px(152.))
+                        .flex_none()
+                        .child(input)
+                        .into_any_element(),
+                );
+            } else {
+                buttons.push(
+                    div()
+                        .id(("top-favorite-group", ix))
+                        .debug_selector(move || format!("top-favorite-group-{ix}"))
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap(theme::s_4())
+                        .h(theme::h_ctl_sm())
+                        .px(theme::s_8())
+                        .rounded(theme::r_8())
+                        .bg(theme::wash_strong())
+                        .text_color(theme::text())
+                        .cursor_pointer()
+                        .child(if group.collapsed { "▸" } else { "▾" })
+                        .child(bar_label(name.into()))
+                        .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
+                            SettingsStore::global(cx).update(cx, |s, cx| {
+                                s.update(|st| st.toggle_favorite_group(&target), cx);
+                            });
+                        }))
+                        .into_any_element(),
+                );
+            }
+            if !group.collapsed {
+                for (slot, (item, text, glyph)) in entries.iter().enumerate() {
+                    if group.items.contains(item) {
+                        buttons.push(favorite(slot, item, text, *glyph));
+                    }
+                }
+            }
+        }
         let strip = div()
             .id("top-favorites")
             .debug_selector(|| "top-favorites".to_owned())
@@ -1105,6 +1241,28 @@ impl Workspace {
         let text = settings
             .favorite_name(path)
             .map_or_else(|| default.clone(), str::to_owned);
+        self.edit_favorite(path, default, text, false, peek, window, cx);
+    }
+
+    pub(super) fn rename_group(
+        &mut self,
+        name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.edit_favorite(Path::new(""), name.clone(), name, true, false, window, cx);
+    }
+
+    fn edit_favorite(
+        &mut self,
+        path: &Path,
+        default: String,
+        text: String,
+        group: bool,
+        peek: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let input = cx.new(|cx| {
             let mut input = TextInput::new("", cx);
             input.set_text(text, cx);
@@ -1128,6 +1286,7 @@ impl Workspace {
             ];
         self.sidebar.update(cx, |s, _| {
             s.favorite_rename = Some(FavoriteRename {
+                group,
                 path: path.to_path_buf(),
                 default,
                 input,
@@ -1150,7 +1309,24 @@ impl Workspace {
         let typed = rename.input.read(cx).committed_text();
         SettingsStore::global(cx).update(cx, |s, cx| {
             s.update(
-                |st| st.rename_favorite(&rename.path, &typed, &rename.default),
+                |st| {
+                    if rename.group {
+                        let name = typed.trim();
+                        if !name.is_empty()
+                            && !st.favorite_groups.iter().any(|g| {
+                                g.name != rename.default && g.name.eq_ignore_ascii_case(name)
+                            })
+                            && let Some(group) = st
+                                .favorite_groups
+                                .iter_mut()
+                                .find(|g| g.name == rename.default)
+                        {
+                            group.name = name.to_owned();
+                        }
+                    } else {
+                        st.rename_favorite(&rename.path, &typed, &rename.default);
+                    }
+                },
                 cx,
             );
         });

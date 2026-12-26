@@ -37,6 +37,7 @@ mod confirm;
 mod conflict_dialog;
 mod conflicts;
 mod copying;
+mod custom;
 mod details;
 mod dimensions;
 mod dnd;
@@ -485,6 +486,13 @@ pub(crate) enum AppEvent {
         count: usize,
         parent: PathBuf,
         names: std::collections::HashSet<Arc<str>>,
+    },
+    /// A cut paste moved only part of the clipboard: the remaining source paths stay marked as
+    /// cut, under the clipboard sequence returned by the replacement.
+    CutLeft {
+        from: u32,
+        seq: u32,
+        left: Vec<PathBuf>,
     },
     OpFinished {
         verb: &'static str,

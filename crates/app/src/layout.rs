@@ -28,13 +28,91 @@
 
 use std::borrow::Cow;
 use std::cell::RefCell;
+use std::path::{Path, PathBuf};
 
 use rust_i18n::t;
 
 use crate::key_reorder::KeyMove;
 use crate::settings::{NavPlace, Settings, SidebarSection, TabStripPlace};
+use crate::shell::Place;
 
 pub(crate) mod marks;
+
+/// Returns the current places in the order chosen in the layout editor. New drives keep their
+/// built-in relative position, while a temporarily absent drive keeps its saved slot.
+pub(crate) fn arranged_places<'a>(places: &'a [Place], settings: &Settings) -> Vec<&'a Place> {
+    if settings.place_order.is_empty() {
+        return places.iter().collect();
+    }
+    let mut result = Vec::with_capacity(places.len());
+    for stored in &settings.place_order {
+        if let Some(place) = places
+            .iter()
+            .find(|place| arke_core::path::same(&place.path, stored))
+            && !result
+                .iter()
+                .any(|other: &&Place| arke_core::path::same(&other.path, &place.path))
+        {
+            result.push(place);
+        }
+    }
+    for place in places {
+        if !result
+            .iter()
+            .any(|other| arke_core::path::same(&other.path, &place.path))
+        {
+            result.push(place);
+        }
+    }
+    result
+}
+
+/// Moves `path` next to `passed` and stores the resulting order for the next refresh.
+pub(crate) fn move_place_beside(
+    settings: &mut Settings,
+    places: &[Place],
+    path: &Path,
+    passed: &Path,
+    after: bool,
+) -> bool {
+    let mut order: Vec<PathBuf> = arranged_places(places, settings)
+        .into_iter()
+        .map(|place| place.path.clone())
+        .collect();
+    let Some(from) = order
+        .iter()
+        .position(|item| arke_core::path::same(item, path))
+    else {
+        return false;
+    };
+    let Some(mut to) = order
+        .iter()
+        .position(|item| arke_core::path::same(item, passed))
+    else {
+        return false;
+    };
+    if from == to {
+        return false;
+    }
+    let moved = order.remove(from);
+    if from < to {
+        to -= 1;
+    }
+    order.insert(to + usize::from(after), moved);
+    // Keep disconnected drives in their slots while reordering the visible ones.
+    for (index, saved) in settings.place_order.iter().enumerate() {
+        if !order.iter().any(|p| arke_core::path::same(p, saved)) {
+            order.insert(index.min(order.len()), saved.clone());
+        }
+    }
+    let built_in: Vec<_> = places.iter().map(|place| &place.path).collect();
+    settings.place_order = if order.iter().eq(built_in.iter().copied()) {
+        Vec::new()
+    } else {
+        order
+    };
+    true
+}
 
 gpui::actions!(
     workspace,
@@ -940,6 +1018,78 @@ impl Bar {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shell::PlaceKind;
+
+    fn test_places(names: &[&str]) -> Vec<Place> {
+        names
+            .iter()
+            .map(|name| Place {
+                label: (*name).to_owned(),
+                path: PathBuf::from(*name),
+                kind: PlaceKind::Drive {
+                    remote: false,
+                    space: None,
+                },
+            })
+            .collect()
+    }
+
+    #[test]
+    fn arranged_places_follows_saved_order_and_keeps_new_places() {
+        let places = test_places(&["c", "d", "e"]);
+        let mut settings = Settings::default();
+        settings.place_order = vec![PathBuf::from("e"), PathBuf::from("c")];
+        let names: Vec<_> = arranged_places(&places, &settings)
+            .into_iter()
+            .map(|place| place.label.as_str())
+            .collect();
+        assert_eq!(names, ["e", "c", "d"]);
+    }
+
+    #[test]
+    fn move_place_beside_persists_order_and_clears_builtin_order() {
+        let places = test_places(&["c", "d", "e"]);
+        let mut settings = Settings::default();
+        assert!(move_place_beside(
+            &mut settings,
+            &places,
+            Path::new("e"),
+            Path::new("c"),
+            false,
+        ));
+        assert_eq!(
+            settings.place_order,
+            [PathBuf::from("e"), PathBuf::from("c"), PathBuf::from("d")]
+        );
+        assert!(move_place_beside(
+            &mut settings,
+            &places,
+            Path::new("e"),
+            Path::new("c"),
+            true,
+        ));
+        assert_eq!(settings.place_order, ["c", "e", "d"].map(PathBuf::from));
+        assert!(move_place_beside(
+            &mut settings,
+            &places,
+            Path::new("e"),
+            Path::new("d"),
+            true
+        ));
+        assert!(settings.place_order.is_empty());
+        settings.place_order = ["c", "offline", "d", "e"].map(PathBuf::from).to_vec();
+        assert!(move_place_beside(
+            &mut settings,
+            &places,
+            Path::new("d"),
+            Path::new("c"),
+            false
+        ));
+        assert_eq!(
+            settings.place_order,
+            ["d", "offline", "c", "e"].map(PathBuf::from)
+        );
+    }
 
     fn keys(items: &[Item]) -> Vec<&'static str> {
         items.iter().map(|i| i.key()).collect()

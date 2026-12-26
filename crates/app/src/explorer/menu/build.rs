@@ -15,7 +15,7 @@ use super::new_types::{NewList, new_rows};
 use super::{
     ContextMenu, EarlyMenu, KEYED, Label, MenuCommand, MenuEntry, MenuItem, OpenContextMenu,
     OpenExtendedContextMenu, OpenWithApp, ShellMenuEvent, action, checked_item, checked_item_if,
-    decorate, glyph_for, item, item_if, lab, lab_with, open_with_list, placeholder,
+    decorate, glyph_for, item, item_if, lab, lab_with, open_with_list, placeholder, text_row,
 };
 use crate::assets::Icon;
 use crate::explorer::drop_policy::{Choice, Offers, Transfer};
@@ -352,6 +352,7 @@ impl Explorer {
         if let Some(kept) = cloud {
             add_cloud_items(&mut entries, kept);
         }
+        add_custom_rows(&mut entries, self.custom_rows(&targets, cx), KEYED);
         if let Some(tags) = {
             let settings = &SettingsStore::global(cx).read(cx).settings;
             self.tags_submenu(&targets, &settings.tag_definitions, &settings.path_tags)
@@ -424,7 +425,7 @@ impl Explorer {
             .iter()
             .position(|e| matches!(e, MenuEntry::Submenu { shell: true, .. }));
         // The pinned commands go where the layout puts them among Arke's rows (#1431).
-        if let Some(slot) = menu.shell_slot {
+        if menu.shell_slot.is_some() {
             let settings = &SettingsStore::global(cx).read(cx).settings;
             // With Shift held what was turned off is there, as Arke's rows are (`as_set`).
             if !menu.extended {
@@ -432,11 +433,12 @@ impl Explorer {
                 let names = hidden.filter_map(|hidden| crate::menu_layout::item_of(hidden));
                 menu.hidden_items = names.map(str::to_owned).collect();
             }
-            if let Some(plan) =
-                crate::menu_layout::plan(&settings.menu_layout, &settings.menu_pinned)
-            {
-                menu.place_pins(&plan, slot);
-            }
+            let plan = crate::menu_layout::plan(
+                &settings.menu_layout,
+                &crate::custom_commands::keys(&settings.commands),
+                &settings.menu_pinned,
+            );
+            menu.pin_rows = super::submenus::PinRows::new(plan);
         }
         // The items of "More options" in the main menu, asked for as the menu opens whatever the
         // prefetch setting says: there is no submenu to open them from. Empty rows hold their
@@ -1390,6 +1392,7 @@ fn pref_key(entry: &MenuEntry) -> Option<&'static str> {
             C::AddToShelf => Some("shelf"),
             C::BatchRename => Some("batch_rename"),
             C::MoveToNewFolder => Some("move_new_folder"),
+            C::Custom(key) => Some(key),
             _ => None,
         },
         MenuEntry::Submenu { shell: true, .. } => Some("more_options"),
@@ -1620,6 +1623,39 @@ fn menu_without(entries: Vec<MenuEntry>, left_out: fn(&MenuCommand) -> bool) -> 
     hide_entries(kept, &[])
 }
 
+/// The user's own commands as menu rows. They live immediately before Windows' "More options"
+/// when that submenu exists, or in a final section for menus without it.
+pub(super) fn add_custom_rows(
+    entries: &mut Vec<MenuEntry>,
+    rows: Vec<(&'static str, String)>,
+    shortcut: Option<&'static str>,
+) {
+    if rows.is_empty() {
+        return;
+    }
+    let rows = rows.into_iter().map(|(key, name)| {
+        let command = MenuCommand::Custom(key);
+        let icon = crate::menu_pin_looks::icon(key).map(crate::media::MenuIcon::new);
+        MenuEntry::Item(MenuItem {
+            glyph: glyph_for(command).filter(|_| icon.is_none()),
+            icon,
+            ..text_row(name.into(), shortcut, command, true)
+        })
+    });
+    let more = entries
+        .iter()
+        .position(|e| matches!(e, MenuEntry::Submenu { shell: true, .. }));
+    if let Some(at) = more {
+        entries.splice(at..at, rows);
+    } else {
+        let at = match entries.as_slice() {
+            [.., MenuEntry::Separator, MenuEntry::Actions(_)] => entries.len() - 2,
+            _ => entries.len(),
+        };
+        entries.splice(at..at, std::iter::once(MenuEntry::Separator).chain(rows));
+    }
+}
+
 /// `entries` as Settings › Context menu has them: in the layout arranged there, with its lines
 /// (#263, #1431, #823; as built while it is the built-in one), without the rows turned off.
 /// `extended`: Shift asks for the whole menu (#885), as File Explorer shows more with it, so what
@@ -1627,10 +1663,21 @@ fn menu_without(entries: Vec<MenuEntry>, left_out: fn(&MenuCommand) -> bool) -> 
 pub(super) fn as_set(entries: Vec<MenuEntry>, extended: bool, cx: &mut App) -> Vec<MenuEntry> {
     let store = SettingsStore::global(cx);
     let settings = &store.read(cx).settings;
-    let entries = match crate::menu_layout::plan(&settings.menu_layout, &settings.menu_pinned) {
+    let plan = crate::menu_layout::plan(
+        &settings.menu_layout,
+        &crate::custom_commands::keys(&settings.commands),
+        &settings.menu_pinned,
+    );
+    let entries = match plan {
         Some(plan) => {
             let rows = buttons_as_rows(entries, &plan, Some(&*cx));
-            crate::menu_layout::arrange(rows, &plan, order_slot, || MenuEntry::Separator)
+            crate::menu_layout::arrange(
+                rows,
+                &plan,
+                order_slot,
+                || MenuEntry::Separator,
+                super::submenus::folded,
+            )
         }
         None => entries,
     };

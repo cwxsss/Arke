@@ -186,6 +186,16 @@ impl Explorer {
                 parent,
                 names,
             } => self.handle_clipboard_set(result, cut, count, parent, names, cx),
+            AppEvent::CutLeft { from, seq, left } => {
+                let current = cx
+                    .try_global::<super::ops::CutMarks>()
+                    .is_some_and(|marks| marks.is_seq(from));
+                if current {
+                    cx.global_mut::<super::ops::CutMarks>()
+                        .keep(from, seq, &left);
+                    cx.notify();
+                }
+            }
             AppEvent::OpFinished {
                 verb,
                 result,

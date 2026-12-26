@@ -5,6 +5,7 @@
 pub(crate) mod folder_com;
 pub(crate) mod folder_continue;
 pub(crate) mod folder_handler;
+pub(crate) mod late_drop;
 pub(crate) mod machine_class;
 pub(crate) mod pipe;
 pub(crate) mod placeholders;
@@ -54,9 +55,9 @@ pub(crate) use arke_platform::windows::{
     app_id, bitlocker, cloud, devnotify, dragimage, e_hook, eject, elevation, external_pipe,
     fast_copy, fast_recycle, fileops, folder_visit, hotkey, http, icons, jumplist, long_path, menu,
     menu_parts, net, open_together, open_with, openinfolder, optical, packaged, pdf, picker,
-    process, program_drop, quick_access, recycle, redirection_guard, registry, savebar, shell_drop,
-    shell_new, shell_notify, takeover, taskbar_progress, text, to_explorer, tray, viewsite,
-    virtual_drop,
+    process, program_drop, quick_access, recycle, redirection_guard, registry, run_command,
+    savebar, shell_drop, shell_new, shell_notify, takeover, taskbar_progress, text, to_explorer,
+    tray, viewsite, virtual_drop,
 };
 #[cfg(test)]
 pub(crate) use arke_platform::windows::{long_tempdir, set_file_times};
@@ -384,12 +385,16 @@ pub(crate) fn drop_for_shell(
 /// The virtual files of the drop being handled, read from its source now; `None` when the drop
 /// carries no data to read (nothing to do). UI thread, while the drop is handled.
 pub(crate) fn take_virtual_drop() -> Option<Result<virtual_drop::VirtualDrop, ShellError>> {
+    take_dropped_data().map(|data| virtual_drop::VirtualDrop::take(&data).map_err(ShellError::from))
+}
+
+/// The data object of the drop being handled, once, when it has one to read.
+pub(super) fn take_dropped_data() -> Option<windows::Win32::System::Com::IDataObject> {
     #[cfg(test)]
     if let Some(data) = INJECTED_DROP.with(|d| d.borrow_mut().take()) {
-        return Some(virtual_drop::VirtualDrop::take(&data).map_err(ShellError::from));
+        return Some(data);
     }
     gpui_windows::take_dropped_data_object()
-        .map(|data| virtual_drop::VirtualDrop::take(&data).map_err(ShellError::from))
 }
 
 #[cfg(test)]
@@ -2373,6 +2378,15 @@ impl Shell for WinShell {
         Ok(())
     }
 
+    fn run_command(
+        &self,
+        program: &Path,
+        args: &std::ffi::OsStr,
+        dir: &Path,
+    ) -> Result<(), ShellError> {
+        run_command::run(program, args, dir).map_err(ShellError::from)
+    }
+
     fn run_with_files(&self, program: &Path, files: &[PathBuf]) -> Result<(), ShellError> {
         debug_assert!(
             !arke_core::fs::is_ui_thread(),
@@ -2720,10 +2734,9 @@ impl Shell for WinShell {
         update_pinned_shortcuts()
     }
 
-    fn net_connect(&self, request: &crate::shell::NetConnect) -> Result<(), ShellError> {
+    fn net_connect(&self, request: &crate::shell::NetConnect) -> Result<Option<u32>, ShellError> {
         debug_assert!(!arke_core::fs::is_ui_thread());
-        crate::platform::windows::net::connect(request)?;
-        Ok(())
+        Ok(crate::platform::windows::net::connect(request)?)
     }
 
     fn net_disconnect(&self, drive: &Path) -> Result<(), ShellError> {

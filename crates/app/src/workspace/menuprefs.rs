@@ -72,39 +72,41 @@ pub(in crate::workspace) struct RowKeys {
 impl RowKeys {
     /// The focus of each row drawn now (its `keys`): the one it had, or a new Tab stop. Rows no
     /// longer drawn let theirs go.
-    fn handles(&self, keys: &[String], cx: &mut App) -> Vec<FocusHandle> {
+    pub(in crate::workspace) fn handles(
+        &self,
+        keys: &[String],
+        window: &Window,
+        cx: &mut App,
+    ) -> Rc<[FocusHandle]> {
         let mut focus = self.focus.borrow_mut();
         focus.retain(|key, _| keys.contains(key));
-        keys.iter()
+        let handles: Vec<FocusHandle> = keys
+            .iter()
             .map(|key| {
                 focus
                     .entry(key.clone())
                     .or_insert_with(|| cx.focus_handle().tab_index(0).tab_stop(true))
                     .clone()
             })
-            .collect()
+            .collect();
+        let _ = window;
+        handles.into()
     }
 }
 
 /// `row` as a row the keyboard stops on (see the module docs), read by screen readers as an item
 /// named `name`. `page`: where the keyboard goes when the last row is removed.
-fn keyed_row(
+pub(in crate::workspace) fn keyed_row(
     row: gpui::Stateful<gpui::Div>,
-    (key, name): (&str, SharedString),
-    focus: &FocusHandle,
-    (rows, page): (&RowKeys, &FocusHandle),
+    name: SharedString,
+    (stops, at): (&Rc<[FocusHandle]>, usize),
+    remove: impl Fn(&mut Window, &mut App) + 'static,
 ) -> gpui::Stateful<gpui::Div> {
-    let remove = {
-        let (rows, page, key) = (rows.clone(), page.clone(), key.to_owned());
-        move |_: &RemoveRow, window: &mut Window, cx: &mut App| {
-            remove_row(&key, (&rows, &page), window, cx);
-        }
-    };
     row.a11y(gpui::Role::ListItem, name)
-        .track_focus(focus)
-        .key_stop()
         .key_context(ROW_CONTEXT)
-        .on_action(remove)
+        .on_action(move |_: &RemoveRow, window: &mut Window, cx: &mut App| remove(window, cx))
+        .track_focus(stops.get(at).expect("row focus exists"))
+        .key_stop()
 }
 
 /// Delete on the program `key`: removes it, and puts the keyboard on the row after it, or the one
@@ -249,8 +251,14 @@ fn open_with_card(
 ) -> AnyElement {
     let mut rows: Vec<AnyElement> = Vec::new();
     let names = program_keys(s);
-    let focus = keys.0.handles(&names, cx);
-    for (ix, ((exe, key), focus)) in s.open_with_extra.iter().zip(&names).zip(focus).enumerate() {
+    let focus = keys.0.handles(&names, window, cx);
+    for (ix, ((exe, key), _focus)) in s
+        .open_with_extra
+        .iter()
+        .zip(&names)
+        .zip(focus.iter())
+        .enumerate()
+    {
         let remove = exe.clone();
         let button =
             crate::components::Button::new(EXTRA_IDS[ix], t!("openwith.remove").into_owned())
@@ -270,9 +278,12 @@ fn open_with_card(
                     let key = key.clone();
                     move || format!("openwith-row {key}")
                 }),
-            (key.as_str(), name.clone().into()),
-            &focus,
-            keys,
+            name.clone().into(),
+            (&focus, ix),
+            {
+                let (rows, page, key) = (keys.0.clone(), keys.1.clone(), key.clone());
+                move |window, cx| remove_row(&key, (&rows, &page), window, cx)
+            },
         );
         rows.push(
             el.child(app_row(name, Some(key.clone()), button))

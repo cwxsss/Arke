@@ -588,6 +588,14 @@ impl Workspace {
         // This runs on every frame Home is shown: the settings are lent, not copied.
         page.view.update(cx, |home, cx| {
             let settings = &SettingsStore::global(cx).read(cx).settings;
+            let places = if settings.place_order.is_empty() {
+                places
+            } else {
+                crate::layout::arranged_places(&places, settings)
+                    .into_iter()
+                    .cloned()
+                    .collect()
+            };
             home.set_locations(places, &settings.net_places);
             home.set_favorites(favorites);
             home.set_names(&settings.place_names, rename);

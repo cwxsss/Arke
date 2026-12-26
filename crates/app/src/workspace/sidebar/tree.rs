@@ -277,24 +277,39 @@ impl Tree {
         self.children.extend(moved);
     }
 
-    /// `path` is gone (deleted, or moved or renamed away): it leaves its parent's subfolders, and
-    /// nothing is remembered of it or of what was under it. Returns whether the tree changed.
+    /// `path` is gone (deleted, or moved or renamed away): [`Self::forget_all`] for it alone.
+    #[cfg(test)]
     fn forget(&mut self, path: &Path) -> bool {
+        self.forget_all(&HashSet::from([path]))
+    }
+
+    /// Each of `gone` is gone (deleted, or moved or renamed away): it leaves its parent's
+    /// subfolders, and nothing is remembered of it or of what was under it. Returns whether the
+    /// tree changed. An operation can take 20,000 files away: forgotten one by one, each would
+    /// walk everything the tree remembers, so each remembered path is looked up once instead, with
+    /// the folders above it, in the set of what is gone.
+    fn forget_all(&mut self, gone: &HashSet<&Path>) -> bool {
+        if gone.is_empty() {
+            return false;
+        }
+        let under = |p: &Path| p.ancestors().any(|up| gone.contains(up));
         let mut changed = false;
-        if let Some(Some(list)) = path
-            .parent()
-            .and_then(|parent| self.children.get_mut(parent))
-            && list.iter().any(|d| d == path)
-        {
-            *list = list.iter().filter(|d| *d != path).cloned().collect();
-            changed = true;
+        for list in self.children.values_mut().flatten() {
+            if list.iter().any(|d| gone.contains(d.as_path())) {
+                *list = list
+                    .iter()
+                    .filter(|d| !gone.contains(d.as_path()))
+                    .cloned()
+                    .collect();
+                changed = true;
+            }
         }
         let before = self.open.len() + self.fav_open.len() + self.children.len() + self.leaf.len();
-        self.open.retain(|p| !p.starts_with(path));
-        self.fav_open.retain(|p| !p.starts_with(path));
-        self.children.retain(|p, _| !p.starts_with(path));
-        self.leaf.retain(|p| !p.starts_with(path));
-        if self.cue.0.as_deref().is_some_and(|p| p.starts_with(path)) {
+        self.open.retain(|p| !under(p));
+        self.fav_open.retain(|p| !under(p));
+        self.children.retain(|p, _| !under(p));
+        self.leaf.retain(|p| !under(p));
+        if self.cue.0.as_deref().is_some_and(under) {
             self.cue.0 = None;
         }
         changed
@@ -354,14 +369,14 @@ impl Sidebar {
     /// open or under the keyboard cursor is forgotten with what was under it, and the cursor
     /// moves to its parent's row (#914). Returns whether anything changed.
     pub(crate) fn folders_changed(&mut self, gone: &[PathBuf], new: &[PathBuf]) -> bool {
+        let gone: HashSet<&Path> = gone.iter().map(PathBuf::as_path).collect();
         let mut changed = false;
-        for path in gone {
-            if self.tree.forget(path) {
-                changed = true;
-                self.tree_auto.retain(|p| !p.starts_with(path));
-            }
-            self.cursor_leaves(path);
+        if self.tree.forget_all(&gone) {
+            changed = true;
+            self.tree_auto
+                .retain(|p| !p.ancestors().any(|up| gone.contains(up)));
         }
+        self.cursor_leaves(&gone);
         for path in new {
             if let Some(parent) = path.parent() {
                 changed |= self.tree.appeared(parent, path.clone());
@@ -370,16 +385,17 @@ impl Sidebar {
         changed
     }
 
-    /// The keyboard cursor was on a tree row of `gone` or under it: it goes to the row of the
-    /// folder's parent, or nowhere for a favorite on the list's top level.
-    fn cursor_leaves(&self, gone: &Path) {
+    /// The keyboard cursor was on a tree row of a folder in `gone` or under one: it goes to the
+    /// row of the parent of the topmost such folder, or nowhere for a favorite on the list's top
+    /// level.
+    fn cursor_leaves(&self, gone: &HashSet<&Path>) {
         let mut cursor = self.keys.cursor.borrow_mut();
         let Some((favorite, depth, at)) = cursor.as_deref().and_then(parse_tree_key) else {
             return;
         };
-        if !at.starts_with(gone) {
+        let Some(gone) = at.ancestors().filter(|up| gone.contains(up)).last() else {
             return;
-        }
+        };
         let below = at.components().count() - gone.components().count();
         *cursor = depth
             .checked_sub(below + 1)
@@ -883,7 +899,10 @@ impl Sidebar {
         self.here_row.set(None);
         let marked = current.map(marked_in_tree);
         let current = marked.as_deref();
-        for place in places.iter().filter(|p| in_this_pc(p.kind, mapped)) {
+        let arranged = SettingsStore::try_global(cx)
+            .map(|store| crate::layout::arranged_places(places, &store.read(cx).settings))
+            .unwrap_or_else(|| places.iter().collect());
+        for place in arranged.into_iter().filter(|p| in_this_pc(p.kind, mapped)) {
             // Taken off the sidebar on its own (#670).
             if place_hidden(&place.path, cx) {
                 continue;
@@ -929,8 +948,11 @@ impl Sidebar {
             return;
         }
         let start = out.len();
-        for place in places
-            .iter()
+        let arranged = SettingsStore::try_global(cx)
+            .map(|store| crate::layout::arranged_places(places, &store.read(cx).settings))
+            .unwrap_or_else(|| places.iter().collect());
+        for place in arranged
+            .into_iter()
             .filter(|p| matches!(p.kind, PlaceKind::Drive { remote: true, .. }))
         {
             if place_hidden(&place.path, cx) {
@@ -1154,6 +1176,31 @@ const fn in_this_pc(kind: PlaceKind, mapped: bool) -> bool {
                 | PlaceKind::Phone
         ),
     }
+}
+
+/// Reordering skips hidden places and never crosses a sidebar section boundary.
+pub(super) fn visible_peers<'a>(
+    places: &'a [Place],
+    settings: &crate::settings::Settings,
+    path: &Path,
+) -> Vec<&'a Place> {
+    let mapped = settings.is_hidden(SidebarSection::Network);
+    let section = |p: &Place| {
+        if in_this_pc(p.kind, mapped) {
+            Some(SidebarSection::ThisPc)
+        } else if matches!(p.kind, PlaceKind::Drive { remote: true, .. }) {
+            Some(SidebarSection::Network)
+        } else {
+            None
+        }
+    };
+    let Some(target) = places.iter().find(|p| p.path == path).and_then(section) else {
+        return Vec::new();
+    };
+    crate::layout::arranged_places(places, settings)
+        .into_iter()
+        .filter(|p| section(p) == Some(target) && !settings.is_place_hidden(&p.path))
+        .collect()
 }
 
 /// Whether the place at `path` was taken off the sidebar on its own (#670).
@@ -1746,6 +1793,28 @@ mod tests {
         )
     }
 
+    #[test]
+    fn reordering_only_passes_visible_drives_in_the_same_section() {
+        let places = [
+            drive("C", false),
+            drive("N", true),
+            drive("D", false),
+            drive("E", false),
+        ];
+        let mut settings = crate::settings::Settings::default();
+        settings.set_hidden(SidebarSection::Network, false);
+        settings.set_place_hidden(Path::new("D"), true);
+        let peers = |s: &crate::settings::Settings| {
+            visible_peers(&places, s, Path::new("C"))
+                .into_iter()
+                .map(|p| p.label.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(peers(&settings), ["C", "E"]);
+        settings.set_hidden(SidebarSection::Network, true);
+        assert_eq!(peers(&settings), ["C", "N", "E"]);
+    }
+
     /// A server has no folder to list: its shares are what it holds (#938), without the hidden
     /// and the printer ones.
     #[test]
@@ -1931,6 +2000,38 @@ mod tests {
         assert!(!tree.is_open(Path::new(r"C:\w\r\y"), true));
         assert!(!tree.forget(Path::new(r"C:\w\r")), "nothing left to forget");
         assert!(!tree.forget(Path::new(r"C:\w\a.txt")), "a file isn't in it");
+    }
+
+    /// 20,000 files and a folder taken away at once (all of a folder's items deleted): the tree
+    /// forgets the folder and what was under it as it does one path at a time, and the files,
+    /// which it never listed, change nothing. Once took seconds, walking the tree per path.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn forgetting_many_at_once_is_forgetting_each() {
+        let files: Vec<PathBuf> = (0..20_000)
+            .map(|i| PathBuf::from(format!(r"C:\w\note {i:05}.txt")))
+            .collect();
+        let mut gone: HashSet<&Path> = files.iter().map(PathBuf::as_path).collect();
+        let started = std::time::Instant::now();
+        assert!(
+            !listed_tree().forget_all(&gone),
+            "files alone change nothing"
+        );
+        gone.insert(Path::new(r"C:\w\r"));
+        let mut tree = listed_tree();
+        assert!(tree.forget_all(&gone));
+        let took = started.elapsed();
+        let mut one = listed_tree();
+        assert!(one.forget(Path::new(r"C:\w\r")));
+        for (all, each) in [(&tree.open, &one.open), (&tree.fav_open, &one.fav_open)] {
+            assert_eq!(all, each);
+        }
+        assert_eq!(tree.leaf, one.leaf);
+        assert_eq!(tree.children, one.children);
+        assert!(
+            took < std::time::Duration::from_secs(1),
+            "20,000 paths took {took:?}"
+        );
     }
 
     #[test]

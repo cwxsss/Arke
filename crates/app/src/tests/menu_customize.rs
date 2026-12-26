@@ -8,12 +8,12 @@ use super::*;
 use crate::settings::{Settings, SettingsStore};
 use crate::shell::ShellMenuEntry;
 
-fn change(cx: &mut VisualTestContext, f: impl FnOnce(&mut Settings) + 'static) {
+pub(super) fn change(cx: &mut VisualTestContext, f: impl FnOnce(&mut Settings) + 'static) {
     cx.update(|_, cx| SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx)));
     cx.run_until_parked();
 }
 
-fn refresh(cx: &mut VisualTestContext) {
+pub(super) fn refresh(cx: &mut VisualTestContext) {
     for _ in 0..3 {
         cx.update(|window, _| window.refresh());
         cx.run_until_parked();
@@ -21,14 +21,14 @@ fn refresh(cx: &mut VisualTestContext) {
 }
 
 /// Where the element with debug selector `selector` was drawn.
-fn drawn(cx: &mut VisualTestContext, selector: &str) -> Bounds<Pixels> {
+pub(super) fn drawn(cx: &mut VisualTestContext, selector: &str) -> Bounds<Pixels> {
     let selector: &'static str = selector.to_owned().leak();
     cx.debug_bounds(selector)
         .unwrap_or_else(|| panic!("{selector} drawn"))
 }
 
 /// Drags the element drawn at `from` to the middle of `to`, as the mouse does.
-fn drag(cx: &mut VisualTestContext, from: Bounds<Pixels>, to: Bounds<Pixels>) {
+pub(super) fn drag(cx: &mut VisualTestContext, from: Bounds<Pixels>, to: Bounds<Pixels>) {
     cx.simulate_mouse_down(from.center(), MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_move(
         from.center() + point(px(8.), px(-2.)),
@@ -44,7 +44,7 @@ fn drag(cx: &mut VisualTestContext, from: Bounds<Pixels>, to: Bounds<Pixels>) {
 
 /// Where entry `key` is in the layout `s` has: what decides where its rows are drawn.
 fn place_of(s: &Settings, key: &str) -> usize {
-    crate::menu_layout::resolve(&s.menu_layout, &s.menu_pinned)
+    crate::menu_layout::resolve(&s.menu_layout, &[], &s.menu_pinned)
         .iter()
         .position(|t| t.key() == Some(key))
         .unwrap_or_else(|| panic!("{key} in the layout"))
@@ -64,11 +64,15 @@ fn layout_first(key: &str) -> Vec<String> {
 }
 
 /// Highlights the row labelled `label` in the level the keys move in, as the keyboard does.
-fn highlight(cx: &mut VisualTestContext, label: &str) {
+pub(super) fn highlight(cx: &mut VisualTestContext, label: &str) {
     super::popup_menus::highlight_row(cx, label);
 }
 
-fn labels_at(view: &Entity<Explorer>, cx: &mut VisualTestContext, level: usize) -> Vec<String> {
+pub(super) fn labels_at(
+    view: &Entity<Explorer>,
+    cx: &mut VisualTestContext,
+    level: usize,
+) -> Vec<String> {
     view.update(cx, |v, _| {
         v.context_menu
             .open
@@ -159,7 +163,7 @@ fn turning_view_off_takes_sort_by_off_too(cx: &mut TestAppContext) {
 }
 
 /// Settings › Context menu › "Edit…": the menu order's page, with a screen reader connected.
-fn menu_order_page(cx: &mut TestAppContext) -> &mut VisualTestContext {
+pub(super) fn menu_order_page(cx: &mut TestAppContext) -> &mut VisualTestContext {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
@@ -549,7 +553,7 @@ fn buttons_taken_out_of_the_icon_row_are_rows(cx: &mut TestAppContext) {
     );
 }
 
-fn wait_more_options(view: &Entity<Explorer>, cx: &mut VisualTestContext) {
+pub(super) fn wait_more_options(view: &Entity<Explorer>, cx: &mut VisualTestContext) {
     wait_until(cx, view, "more options loaded", |v| {
         v.context_menu
             .open
@@ -559,7 +563,7 @@ fn wait_more_options(view: &Entity<Explorer>, cx: &mut VisualTestContext) {
 }
 
 /// Index of the top-level row labeled `label`.
-fn row_of(view: &Entity<Explorer>, cx: &mut VisualTestContext, label: &str) -> usize {
+pub(super) fn row_of(view: &Entity<Explorer>, cx: &mut VisualTestContext, label: &str) -> usize {
     let labels = menu_labels(view, cx).unwrap_or_default();
     labels
         .iter()
@@ -567,7 +571,12 @@ fn row_of(view: &Entity<Explorer>, cx: &mut VisualTestContext, label: &str) -> u
         .unwrap_or_else(|| panic!("{label} in {labels:?}"))
 }
 
-fn wait_level(view: &Entity<Explorer>, cx: &mut VisualTestContext, level: usize, want: &[&str]) {
+pub(super) fn wait_level(
+    view: &Entity<Explorer>,
+    cx: &mut VisualTestContext,
+    level: usize,
+    want: &[&str],
+) {
     let deadline = Instant::now() + Duration::from_secs(20);
     while labels_at(view, cx, level) != want {
         assert!(
@@ -760,7 +769,7 @@ fn menu_rows_page<'a>(cx: &'a mut TestAppContext, programs: &[&str]) -> &'a mut 
 }
 
 /// What a screen reader reads as focused.
-fn reads(cx: &mut VisualTestContext) -> Option<String> {
+pub(super) fn reads(cx: &mut VisualTestContext) -> Option<String> {
     refresh(cx);
     screen::Screen::read(cx)
         .focused()
@@ -768,7 +777,7 @@ fn reads(cx: &mut VisualTestContext) -> Option<String> {
 }
 
 /// Puts the keyboard on the row drawn as `selector`, as a click on it does.
-fn on_row(cx: &mut VisualTestContext, selector: &str) {
+pub(super) fn on_row(cx: &mut VisualTestContext, selector: &str) {
     let row = drawn(cx, selector);
     cx.simulate_click(row.center(), Modifiers::none());
     refresh(cx);

@@ -84,6 +84,7 @@ mod cli;
 mod cloud_places;
 mod commands;
 mod crashlog;
+mod custom_commands;
 mod disk_turns;
 mod drive_check;
 mod explorer;
@@ -123,6 +124,7 @@ mod palette;
 mod papers;
 // Where Arke keeps its files; part of the platform layer (`platform/src/paths.rs`)
 use platform::paths;
+mod json_start;
 mod place_names;
 mod platform;
 mod prefs;
@@ -364,6 +366,8 @@ fn app_main(mut args: Args) {
     let _ = update::package_manager();
     // From here any filesystem call on this thread trips a debug assertion.
     arke_core::fs::mark_ui_thread();
+    #[cfg(windows)]
+    arke_core::fs::set_windows_share_check(platform::sys::is_windows_share);
     arke_core::archive::set_free_space(platform::sys::free_space);
 
     // Relative paths resolve against the launching process's cwd, so make them absolute before
@@ -735,11 +739,10 @@ fn app_main(mut args: Args) {
             platform::sys::warm_up_recycle_bin();
             // How pinned Windows commands looked, for the first menu (#278), and what the menus
             // had.
-            let pinned = settings::SettingsStore::global(cx)
-                .read(cx)
-                .settings
-                .menu_pinned
-                .clone();
+            let settings = &settings::SettingsStore::global(cx).read(cx).settings;
+            let own = custom_commands::keys(&settings.commands).into_iter();
+            let mut pinned = settings.menu_pinned.clone();
+            pinned.extend(own.map(str::to_owned));
             let _ = std::thread::Builder::new()
                 .name("menu-icons-load".into())
                 .spawn(move || {

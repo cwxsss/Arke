@@ -58,6 +58,7 @@ mod recall;
 mod render;
 mod sample;
 mod side;
+mod submenus;
 mod windows_menu;
 use access::own_access;
 pub(crate) use access::{Cues, assign_access};
@@ -259,6 +260,8 @@ pub(crate) enum MenuCommand {
     /// A file's "Open with" submenu: open with the nth app Windows offers for its type, as read
     /// when the submenu opened (`explorer/menu/open_with.rs`, #821).
     OpenWithType(usize),
+    /// One of the user's own commands, by its key (`custom_commands.rs`).
+    Custom(&'static str),
     /// Windows menu item read for "Show more options".
     Shell(u32),
     /// Item of one extension's menu, read on its own for a pinned command (its own session).
@@ -388,6 +391,7 @@ pub(crate) const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::AddToPaperFolder(_) | C::NewPaperFolder => Icon::FolderPlus,
         C::ToggleSync => Icon::Link,
         C::ToggleCompare => Icon::Compare,
+        C::Custom(_) => Icon::Bolt,
         _ => return None,
     })
 }
@@ -448,6 +452,7 @@ pub(crate) const fn command_id(command: MenuCommand) -> Option<&'static str> {
         C::Copy => "copy",
         C::Rename => "rename",
         C::Delete => "delete",
+        C::Custom(key) => key,
         _ => return None,
     })
 }
@@ -482,7 +487,7 @@ pub(crate) fn show_keys(entries: &mut [MenuEntry], cx: &App) {
 
 fn decorate(entries: &mut [MenuEntry]) {
     drop_shadowed_button_keys(entries);
-    for entry in entries {
+    for entry in submenus::main_rows_mut(entries) {
         match entry {
             MenuEntry::Item(item) if item.icon.is_none() => item.glyph = glyph_for(item.command),
             MenuEntry::Actions(items) => {
@@ -888,9 +893,9 @@ pub(crate) struct ContextMenu {
     /// "More options" ends with the one-time line about its pins; set once it has been shown.
     pin_hint: bool,
     pin_hint_shown: std::cell::Cell<bool>,
-    /// Where the pinned Windows commands are drawn among Arke's rows, before "Show more options"
-    /// (`windows_menu::PinSpot`): one spot right above it unless the layout places them.
-    pin_spots: Vec<windows_menu::PinSpot>,
+    /// Where the pinned Windows commands are drawn among Arke's rows, before "Show more options":
+    /// right above it unless the layout places them.
+    pin_rows: submenus::PinRows,
     /// Single extensions' menus read for pinned commands, by session, while they are held.
     parts: Vec<(u64, Vec<MenuEntry>)>,
     /// Id those were asked for with (the whole menu's request).
@@ -1044,7 +1049,7 @@ impl ContextMenu {
             pin_flash: false,
             pin_hint: false,
             pin_hint_shown: std::cell::Cell::new(false),
-            pin_spots: Vec::new(),
+            pin_rows: submenus::PinRows::default(),
             parts: Vec::new(),
             parts_request: None,
             drop_request: None,

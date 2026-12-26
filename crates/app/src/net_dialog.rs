@@ -4,9 +4,9 @@
 //! Kinds:
 //! - **Sign in**: asks for credentials when `\\server\share` won't open.
 //! - **Add network location** (sidebar Network "+"): a shared folder with a drive letter (SMB),
-//!   or an SFTP or WebDAV server, saved to the sidebar.
-//! - **Remote sign-in**: an SFTP or WebDAV location that needs a password, a key passphrase or
-//!   a host key confirmation.
+//!   or an SFTP, WebDAV or FTP server, saved to the sidebar.
+//! - **Remote sign-in**: an SFTP, WebDAV or FTP location that needs a password, a key passphrase
+//!   or a host key confirmation, or the user's word that an unencrypted connection is all right.
 //!
 //! The password lives only in this dialog's input and the one call that submits it: never logged,
 //! never in settings, not copyable. With "Remember" checked it goes to Windows Credential Manager
@@ -49,9 +49,9 @@ pub(crate) enum NetDialogKind {
     /// Sign in to this share
     Login { share: PathBuf },
     /// Add a network location: map a drive (`letters` are the unused drive letters) or add an
-    /// SFTP or WebDAV server
+    /// SFTP, WebDAV or FTP server
     Map { letters: Vec<char> },
-    /// Sign in to an SFTP or WebDAV location (password, passphrase or host key)
+    /// Sign in to an SFTP, WebDAV or FTP location (password, passphrase or host key)
     RemoteLogin {
         url: PathBuf,
         key_file: Option<PathBuf>,
@@ -60,9 +60,10 @@ pub(crate) enum NetDialogKind {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum NetDialogEvent {
-    /// Connected
-    Connected,
-    /// Connected to an SFTP or WebDAV server; `save` adds it to the sidebar.
+    /// Connected. `not_remembered`: "Remember my credentials" was ticked and Windows refused to
+    /// save them (its error code).
+    Connected { not_remembered: Option<u32> },
+    /// Connected to an SFTP, WebDAV or FTP server; `save` adds it to the sidebar.
     RemoteConnected { place: RemotePlace, save: bool },
     /// Canceled or closed
     Closed,
@@ -76,6 +77,7 @@ pub(crate) enum Protocol {
     Smb,
     Sftp,
     WebDav,
+    Ftp,
 }
 
 /// A host key waiting for the user's decision.
@@ -114,7 +116,8 @@ pub(crate) struct NetDialog {
     leaving: bool,
     error: Option<SharedString>,
     pending_key: Option<PendingKey>,
-    /// Origin of a WebDAV server over plain http waiting for the user to allow it.
+    /// Origin of a server (WebDAV over plain http, FTP) waiting for the user to allow an
+    /// unencrypted connection.
     pending_insecure: Option<String>,
     /// The location's origin and the other server it sent the sign-in check on to, waiting for
     /// the user to allow it (#381).
@@ -157,10 +160,10 @@ impl NetDialog {
         if let NetDialogKind::RemoteLogin { url, key_file: key } = &kind
             && let Some(url) = RemoteUrl::from_path(url)
         {
-            protocol = if url.scheme == Scheme::Sftp {
-                Protocol::Sftp
-            } else {
-                Protocol::WebDav
+            protocol = match url.scheme {
+                Scheme::Sftp => Protocol::Sftp,
+                Scheme::Ftp => Protocol::Ftp,
+                _ => Protocol::WebDav,
             };
             host.update(cx, |i, cx| i.set_text(url.host.clone(), cx));
             port.update(cx, |i, cx| i.set_text(url.port.to_string(), cx));
@@ -253,7 +256,10 @@ impl NetDialog {
 
     const fn is_remote(&self) -> bool {
         matches!(self.kind, NetDialogKind::RemoteLogin { .. })
-            || matches!(self.protocol, Protocol::Sftp | Protocol::WebDav)
+            || matches!(
+                self.protocol,
+                Protocol::Sftp | Protocol::WebDav | Protocol::Ftp
+            )
     }
 
     fn set_protocol(&mut self, protocol: Protocol, window: &mut Window, cx: &mut Context<Self>) {
@@ -265,11 +271,12 @@ impl NetDialog {
         self.pending_key = None;
         let default_port = match protocol {
             Protocol::WebDav => "443",
+            Protocol::Ftp => "21",
             _ => "22",
         };
         // Follow the protocol's default port unless the user typed another one.
         let typed = self.port.read(cx).text().trim().to_owned();
-        if typed.is_empty() || typed == "22" || typed == "443" {
+        if typed.is_empty() || matches!(typed.as_str(), "22" | "443" | "21") {
             self.port
                 .update(cx, |i, cx| i.set_text(default_port.to_owned(), cx));
         }
@@ -335,6 +342,7 @@ impl NetDialog {
                 RemoteUrl::from_path(url).map_or("https", |u| u.scheme.as_str())
             }
             _ if self.protocol == Protocol::Sftp => "sftp",
+            _ if self.protocol == Protocol::Ftp => "ftp",
             _ => "https",
         };
         let port = self.port.read(cx).committed_text().trim().to_owned();
@@ -406,7 +414,9 @@ impl NetDialog {
                 this.busy = false;
                 this.clear_password(cx);
                 match result {
-                    Ok(()) => cx.emit(NetDialogEvent::Connected),
+                    // Connected either way; when Windows wouldn't keep the credentials the window
+                    // that receives this says so after it has closed the dialog.
+                    Ok(not_remembered) => cx.emit(NetDialogEvent::Connected { not_remembered }),
                     Err(why) => {
                         this.error = Some(
                             if why.is_empty() {
@@ -510,7 +520,7 @@ impl NetDialog {
                     Ok(entry) => {
                         this.clear_password(cx);
                         // Remember the consent only once it led to a working sign-in.
-                        if url.scheme == Scheme::Dav && this.remotes.insecure_allowed(&url) {
+                        if url.scheme.is_unencrypted() && this.remotes.insecure_allowed(&url) {
                             let origin = url.origin();
                             crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
                                 s.update(|st| st.set_insecure_http(&origin, true), cx);
@@ -756,10 +766,10 @@ impl NetDialog {
             }
             NetDialogKind::Map { .. } if self.is_remote() => (
                 t!("net.add_title").into_owned(),
-                if self.protocol == Protocol::Sftp {
-                    t!("net.sftp_intro").into_owned()
-                } else {
-                    t!("net.dav_intro").into_owned()
+                match self.protocol {
+                    Protocol::Sftp => t!("net.sftp_intro").into_owned(),
+                    Protocol::Ftp => t!("net.ftp_intro").into_owned(),
+                    _ => t!("net.dav_intro").into_owned(),
                 },
                 t!("net.map_ok").into_owned(),
             ),
@@ -772,7 +782,12 @@ impl NetDialog {
     }
 
     fn render_protocols(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        const ALL: [Protocol; 3] = [Protocol::Smb, Protocol::Sftp, Protocol::WebDav];
+        const ALL: [Protocol; 4] = [
+            Protocol::Smb,
+            Protocol::Sftp,
+            Protocol::WebDav,
+            Protocol::Ftp,
+        ];
         let selected = ALL.iter().position(|p| *p == self.protocol);
         chip_group(
             "net-protocols",
@@ -787,6 +802,7 @@ impl NetDialog {
                 (Protocol::Smb, t!("net.proto_smb")),
                 (Protocol::Sftp, t!("net.proto_sftp")),
                 (Protocol::WebDav, t!("net.proto_dav")),
+                (Protocol::Ftp, t!("net.proto_ftp")),
             ]
             .into_iter()
             .enumerate()
@@ -1020,9 +1036,17 @@ impl NetDialog {
             ))
     }
 
-    /// Plain http with a password: say what that means before the user allows it.
+    /// Plain http with a password, or FTP: say what that means before the user allows it.
     fn render_insecure(&self) -> Option<gpui::Div> {
-        self.pending_insecure.as_ref()?;
+        let origin = self.pending_insecure.as_ref()?;
+        // FTP sends the files in the open too, not only the password.
+        let body = if RemoteUrl::from_path(std::path::Path::new(origin))
+            .is_some_and(|url| url.scheme.is_ftp())
+        {
+            t!("net.insecure_ftp_body").into_owned()
+        } else {
+            t!("net.insecure_body").into_owned()
+        };
         Some(
             div()
                 .p(theme::s_12())
@@ -1036,10 +1060,7 @@ impl NetDialog {
                     t!("net.insecure_title").into_owned(),
                     true,
                 ))
-                .child(warning_body(
-                    "net-insecure-body",
-                    t!("net.insecure_body").into_owned(),
-                )),
+                .child(warning_body("net-insecure-body", body)),
         )
     }
 

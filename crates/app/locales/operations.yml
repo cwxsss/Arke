@@ -560,6 +560,18 @@ fail.too_long:
   fr: "Le chemin de « %{name} » est trop long"
   ko: "“%{name}”의 경로가 너무 깁니다"
   th: "พาธของ “%{name}” ยาวเกินไป"
+fail.name_too_long:
+  en: "The name of “%{name}” is too long"
+  zh-TW: "「%{name}」的名稱太長"
+  zh-CN: "“%{name}”的名称太长"
+  de: Der Name von „%{name}“ ist zu lang
+  es: El nombre de “%{name}” es demasiado largo
+  pt-BR: O nome de “%{name}” é longo demais
+  ja: "「%{name}」の名前が長すぎます"
+  ru: "Слишком длинное имя у «%{name}»"
+  fr: "Le nom de « %{name} » est trop long"
+  ko: "“%{name}”의 이름이 너무 깁니다"
+  th: "ชื่อของ “%{name}” ยาวเกินไป"
 fail.no_recycle_bin:
   en: "“%{name}” can't go to the Recycle Bin"
   zh-TW: "「%{name}」無法移到資源回收筒"
@@ -824,6 +836,18 @@ fail.why_too_long:
   fr: "chemin trop long"
   ko: "경로가 너무 김"
   th: "พาธยาวเกินไป"
+fail.why_name_too_long:
+  en: name too long
+  zh-TW: 名稱太長
+  zh-CN: 名称太长
+  de: Name zu lang
+  es: nombre demasiado largo
+  pt-BR: nome longo demais
+  ja: 名前が長すぎます
+  ru: имя слишком длинное
+  fr: nom trop long
+  ko: 이름이 너무 김
+  th: ชื่อยาวเกินไป
 fail.why_no_bin:
   en: can't go to the Recycle Bin
   zh-TW: 無法移到資源回收筒
@@ -1220,6 +1244,19 @@ ops.virtual_none:
   fr: "Le programme d'où viennent les fichiers ne les a pas transmis"
   ko: "파일을 가져온 프로그램에서 파일을 넘겨주지 않았습니다"
   th: "โปรแกรมต้นทางของไฟล์ไม่ได้ส่งไฟล์มาให้"
+ops.virtual_short:
+    en: "Only %{got} of %{size} arrived"
+    zh-TW: "只收到 %{got}，應該有 %{size}"
+    zh-CN: "只收到 %{got}，应该有 %{size}"
+    de: "Nur %{got} von %{size} sind angekommen"
+    es: "Solo llegaron %{got} de %{size}"
+    pt-BR: "Chegaram apenas %{got} de %{size}"
+    ja: "%{size} のうち %{got} しか届きませんでした"
+    ru: "Получено только %{got} из %{size}"
+    fr: "Seulement %{got} sur %{size} sont arrivés"
+    ko: "%{size} 중 %{got}만 받았습니다"
+    th: "ได้รับเพียง %{got} จาก %{size}"
+    vi: "Chỉ nhận được %{got} trong số %{size}"
 ops.drop_refused:
   en: "This folder doesn't take what was dropped"
   zh-TW: "這個資料夾不接受拖進來的內容"
