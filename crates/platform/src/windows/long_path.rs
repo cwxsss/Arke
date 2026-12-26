@@ -70,6 +70,12 @@ pub fn shell_form(path: &Path) -> Cow<'_, Path> {
     }
 }
 
+/// Even in its shortest form this path is too long for the shell to recycle. The
+/// copy engine can offer to delete it permanently instead, or do so in silent mode.
+pub(super) fn needs_direct_recycle(path: &Path) -> bool {
+    over_max_path(path) && matches!(shell_form(path), Cow::Borrowed(_))
+}
+
 /// An absolute item ID list from [`shell_item`], freed on drop.
 pub struct ShellItem(*mut ITEMIDLIST);
 

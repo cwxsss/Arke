@@ -10,7 +10,9 @@
 //!    read) is Windows', with everything else on its drive: Windows asks if it must. A no there
 //!    ends the delete too.
 //! 3. The rest fits. The fast Recycle Bin moves what it can (`windows/fast_recycle.rs`), and the
-//!    copy engine, with nothing left to ask, what it can't.
+//!    copy engine, with nothing left to ask, what it can't. If even the shortest
+//!    form of a path exceeds MAX_PATH, only a checked direct move is safe. When
+//!    that fails, the engine reports the item without submitting it to Windows.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -37,24 +39,37 @@ pub(super) fn recycle_tracked(
     owner: Option<WindowRef>,
     progress: &Arc<OpProgress>,
 ) -> Ended {
+    recycle_paths(paths, owner, Some(progress), false)
+}
+
+/// Outside the normal tracked delete, preserve the caller's UI and use the direct
+/// path only for items for which the engine has no usable short name.
+pub(super) fn recycle_paths(
+    paths: &[PathBuf],
+    owner: Option<WindowRef>,
+    tracked: Option<&Arc<OpProgress>>,
+    silent: bool,
+) -> Ended {
     let mut engine = |paths: &[PathBuf], windows_asks: bool| {
         let op = FileOp::Delete {
             paths: paths.to_vec(),
             recycle: true,
         };
-        HIDE_PROGRESS.set(true);
-        WINDOWS_ASKS.set(windows_asks);
-        let ran = perform_recorded(&op, owner, false, Some(Arc::clone(progress)), None, false);
-        WINDOWS_ASKS.set(false);
-        HIDE_PROGRESS.set(false);
+        let hide = HIDE_PROGRESS.replace(tracked.is_some());
+        let asks = WINDOWS_ASKS.replace(windows_asks);
+        let ran = perform_recorded(&op, owner, silent, tracked.cloned(), None, false);
+        WINDOWS_ASKS.set(asks);
+        HIDE_PROGRESS.set(hide);
         ran
     };
-    let batch = Batch::tracked(progress);
-    recycle(paths, &mut Limits::default(), batch, progress, &mut engine)
+    let progress = tracked.cloned().unwrap_or_default();
+    let fast = tracked.is_some() && crate::windows::fast_recycle::enabled();
+    let batch = (fast || paths.iter().any(|p| arke_core::path::over_max_path(p)))
+        .then(|| Batch::tracked(&progress, fast));
+    recycle(paths, &mut Limits::default(), batch, &progress, &mut engine)
 }
 
-/// [`recycle_tracked`], with the bins' `limits`, the fast Recycle Bin's `batch` (`None` with it
-/// off) and the copy `engine` given.
+/// Recycles with the given bin limits, optional batch and copy engine.
 fn recycle(
     paths: &[PathBuf],
     limits: &mut Limits,

@@ -626,6 +626,15 @@ pub(super) fn run(
             }
             let mut queued = 0usize;
             for path in paths {
+                // If the guarded direct move was refused, never turn a recycle request
+                // into a permanent deletion. Already missing items are still skipped.
+                if *recycle && long_path::needs_direct_recycle(path) {
+                    let error = windows::core::Error::from(
+                        windows::Win32::Foundation::ERROR_FILENAME_EXCED_RANGE.to_hresult(),
+                    );
+                    skipped.extend(unqueued(path, &error));
+                    continue;
+                }
                 let w = wide(path.as_os_str());
                 // SAFETY: w is a NUL-terminated wide string that outlives the call.
                 let item = unsafe {

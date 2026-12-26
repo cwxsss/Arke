@@ -28,6 +28,11 @@ pub fn undo(
     owner: Option<WindowRef>,
     silent: bool,
 ) -> Result<OpOutcome, PlatformError> {
+    if let Undo::Remove(paths) = undo
+        && paths.iter().any(|p| long_path::needs_direct_recycle(p))
+    {
+        return super::recycle::recycle_paths(paths, owner, None, silent).0;
+    }
     undo_with(undo, owner, silent, None)
 }
 
@@ -37,6 +42,11 @@ pub fn undo_tracked(
     owner: Option<WindowRef>,
     progress: &std::sync::Arc<crate::types::OpProgress>,
 ) -> Result<OpOutcome, PlatformError> {
+    if let Undo::Remove(paths) = undo
+        && paths.iter().any(|p| long_path::needs_direct_recycle(p))
+    {
+        return super::recycle::recycle_tracked(paths, owner, progress).0;
+    }
     let recorder: IFileOperationProgressSink = Recorder {
         done: std::cell::RefCell::new(Vec::new()),
         progress: Some(Arc::clone(progress)),

@@ -247,6 +247,8 @@ impl Outcome {
 /// (they all change the same bin folder).
 #[derive(Default)]
 pub(crate) struct Batch {
+    /// With fast recycling switched off, only take paths the shell cannot recycle.
+    long_only: bool,
     /// This user's SID, if Group Policy leaves the bin to Arke; looked up when first needed.
     user: std::cell::OnceCell<Option<String>>,
     /// Per drive root; `None` for a drive whose bin stays with the engine.
@@ -290,18 +292,22 @@ struct Drive {
 }
 
 impl Batch {
-    /// A batch for a delete whose Cancel is `progress.cancel`; `None` with the fast Recycle Bin
-    /// off.
-    pub(crate) fn tracked(progress: &std::sync::Arc<crate::types::OpProgress>) -> Option<Self> {
-        enabled().then(|| Self {
+    /// Keep ordinary items with the engine when fast recycling is off. The same
+    /// checks on the bin, source and size apply to the long-path fallback.
+    pub(crate) fn tracked(progress: &std::sync::Arc<crate::types::OpProgress>, fast: bool) -> Self {
+        Self {
+            long_only: !fast,
             progress: Some(std::sync::Arc::clone(progress)),
             ..Self::default()
-        })
+        }
     }
 
     /// One item of the batch: in the bin, too big for it, or for the engine. `read`: what
     /// [`Limits::sort`] read of it, which isn't read again.
     pub(crate) fn recycle(&mut self, path: &Path, read: Option<&Read>) -> Outcome {
+        if self.long_only && !super::long_path::needs_direct_recycle(path) {
+            return Outcome::UNMEASURED;
+        }
         let Some(sid) = self
             .user
             .get_or_init(|| policy_allows().then(user_sid).flatten())
@@ -338,7 +344,8 @@ impl Batch {
         let measured = Outcome::Engine { size: Some(size) };
         match drive.room_for(size) {
             Room::Fits => {}
-            Room::Full { need } if drive.can_free(need) => {}
+            // The compatibility fallback never evicts older items on its own.
+            Room::Full { need } if !self.long_only && drive.can_free(need) => {}
             // Deleting every older item wouldn't make room (some aren't version 2 records, or
             // they are this batch's own): nothing is deleted, and the engine decides.
             Room::Full { need } => {

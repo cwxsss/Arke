@@ -1276,6 +1276,129 @@ fn long_paths_recycle_and_undo_by_their_real_names() {
     assert!(fs::metadata(arke_core::path::verbatim(&file)).is_ok());
 }
 
+/// Even on a drive that gives every component an 8.3 alias, these components
+/// already fit 8.3 and together exceed MAX_PATH.
+fn no_short_recycle_path(sb: &Sandbox) -> PathBuf {
+    let mut dir = sb.0.clone();
+    for _ in 0..32 {
+        dir.push("level123");
+    }
+    fs::create_dir_all(arke_core::path::verbatim(&dir)).unwrap();
+    let file = dir.join("原始文件名.txt");
+    fs::write(arke_core::path::verbatim(&file), "original").unwrap();
+    assert!(long_path::needs_direct_recycle(&file));
+    file
+}
+
+#[test]
+fn long_recycle_mixed_batch_restores_both_and_protects_a_new_file() {
+    use arke_core::path::verbatim;
+    let sb = Sandbox::new("long-mixed");
+    // Initialize the user's bin through Windows on a fresh test machine.
+    let prime = run_undoable(&FileOp::Delete {
+        paths: vec![sb.file("prime.txt", "prime")],
+        recycle: true,
+    });
+    let long = no_short_recycle_path(&sb);
+    let plain = sb.file("short.txt", "short");
+    let progress = Arc::new(crate::types::OpProgress::default());
+    let (result, step) = tracked_with(
+        FileOp::Delete {
+            paths: vec![plain.clone(), long.clone()],
+            recycle: true,
+        },
+        &progress,
+    );
+    assert!(matches!(result, Ok(OpOutcome::Done)), "{result:?}");
+    assert_eq!(progress.done.load(Ordering::Relaxed), 2);
+    assert!(!verbatim(&long).exists() && !plain.exists());
+    let Some(Undo::PutBack(items)) = step else {
+        panic!("missing undo");
+    };
+    assert_eq!(items.len(), 2);
+    let deep = items
+        .iter()
+        .find(|i| i.parent.join(&i.name) == long)
+        .unwrap();
+    let now = PathBuf::from(&deep.now);
+    assert!(in_recycle_bin(&now));
+    assert_eq!(fs::read(&now).unwrap(), b"original");
+    let name = now.file_name().unwrap().to_str().unwrap();
+    let record = now.with_file_name(format!("$I{}", &name[2..]));
+    assert!(record.is_file());
+
+    fs::write(verbatim(&long), "new").unwrap();
+    let retry = Undo::PutBack(vec![deep.clone()]);
+    let conflict = undo(&retry, None, true);
+    assert!(
+        matches!(conflict, Err(PlatformError::Items { .. })),
+        "{conflict:?}"
+    );
+    assert_eq!(fs::read(verbatim(&long)).unwrap(), b"new");
+    assert!(now.exists() && record.exists());
+    fs::remove_file(verbatim(&long)).unwrap();
+
+    undo_tracked(&Undo::PutBack(items), None, &Arc::default()).unwrap();
+    assert_eq!(fs::read(verbatim(&long)).unwrap(), b"original");
+    assert_eq!(fs::read(&plain).unwrap(), b"short");
+    assert!(!now.exists() && !record.exists());
+    undo(&prime, None, true).unwrap();
+}
+
+#[test]
+fn long_recycle_undoing_creation_leaves_a_restorable_copy() {
+    use arke_core::path::verbatim;
+    let sb = Sandbox::new("long-remove");
+    let prime = run_undoable(&FileOp::Delete {
+        paths: vec![sb.file("prime.txt", "prime")],
+        recycle: true,
+    });
+    let file = no_short_recycle_path(&sb);
+    let step = Undo::Remove(vec![file.clone()]);
+    for tracked in [true, false] {
+        let result = if tracked {
+            undo_tracked(&step, None, &Arc::default())
+        } else {
+            undo(&step, None, true)
+        };
+        assert!(matches!(result, Ok(OpOutcome::Done)), "{result:?}");
+        assert!(!verbatim(&file).exists());
+        let item = crate::windows::recycle::list()
+            .unwrap()
+            .into_iter()
+            .find(|item| item.from.join(&item.name) == file)
+            .expect("in the bin under its real name");
+        let back = Undo::PutBack(vec![PutBack {
+            now: item.now,
+            parent: item.from,
+            name: item.name,
+        }]);
+        undo(&back, None, true).unwrap();
+        assert_eq!(fs::read(verbatim(&file)).unwrap(), b"original");
+    }
+    undo(&prime, None, true).unwrap();
+}
+
+#[test]
+fn long_recycle_refused_by_direct_move_never_queues_a_permanent_delete() {
+    use arke_core::path::verbatim;
+    let sb = Sandbox::new("long-refuse");
+    let file = no_short_recycle_path(&sb);
+    // Simulate a declined direct move by passing the still existing file to
+    // the engine without a batch. Silent mode would accept a permanent delete.
+    let op = FileOp::Delete {
+        paths: vec![file.clone()],
+        recycle: true,
+    };
+    let (result, back) = super::engine::perform_recorded(&op, None, true, None, None, false);
+    assert_eq!(
+        failures_of(&result),
+        [("原始文件名.txt".to_owned(), FailReason::PathTooLong)]
+    );
+    assert!(back.recorded().is_none());
+    assert_eq!(fs::read(verbatim(&file)).unwrap(), b"original");
+}
+
 #[test]
 fn missing_source_is_an_error_not_a_panic() {
     let sb = Sandbox::new("missing");

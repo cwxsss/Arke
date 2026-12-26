@@ -33,6 +33,16 @@ pub fn perform_undoable(
     owner: Option<WindowRef>,
     silent: bool,
 ) -> (Result<OpOutcome, PlatformError>, Option<Undo>) {
+    if let FileOp::Delete {
+        paths,
+        recycle: true,
+    } = op
+        && paths
+            .iter()
+            .any(|p| super::long_path::needs_direct_recycle(p))
+    {
+        return super::recycle::recycle_paths(paths, owner, None, silent);
+    }
     let _watches = arke_core::watches::hold(op.leaving());
     let (result, undo) = perform_recorded(op, owner, silent, None, None, false);
     (result, undo.recorded())
