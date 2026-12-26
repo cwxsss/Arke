@@ -1118,14 +1118,6 @@ pub(super) static ROWS: &[Row] = &[
     .words(&["label", "tag", "color", "settings.tags_desc"])
     .holds(Holds::UserData),
     Row::new(
-        (P::ContextMenu, G::OwnCommands, 10),
-        "own-commands",
-        "owncmd.title",
-        own_commands::draw,
-    )
-    .words(&["script", "program", "run", "arguments", "command line"])
-    .holds(Holds::UserData),
-    Row::new(
         (P::SidebarHome, G::Sidebar, 10),
         "sidebar-peek",
         "settings.sidebar_peek",
@@ -1398,6 +1390,14 @@ pub(super) static ROWS: &[Row] = &[
         context_menu::customize,
     )
     .words(&["order", "separator", "hide", "reorder", "icons"])
+    .holds(Holds::UserData),
+    Row::new(
+        (P::ContextMenu, G::OwnCommands, 10),
+        "own-commands",
+        "owncmd.title",
+        own_commands::draw,
+    )
+    .words(&["script", "program", "run", "arguments", "command line"])
     .holds(Holds::UserData),
     Row::new(
         (P::ContextMenu, G::OpenWith, 10),

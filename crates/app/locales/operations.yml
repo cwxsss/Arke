@@ -1256,7 +1256,6 @@ ops.virtual_short:
   fr: "Seulement %{got} sur %{size} sont arrivés"
   ko: "%{size} 중 %{got}만 받았습니다"
   th: "ได้รับเพียง %{got} จาก %{size}"
-  vi: "Chỉ nhận được %{got} trong số %{size}"
 ops.drop_refused:
   en: "This folder doesn't take what was dropped"
   zh-TW: "這個資料夾不接受拖進來的內容"

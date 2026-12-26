@@ -583,6 +583,7 @@ impl Target {
         }
         let root = HSTRING::from(volume.root.as_os_str());
         let mut free = 0u64;
+        // SAFETY: root is nul-terminated and free is writable for the duration of the call.
         unsafe { GetDiskFreeSpaceExW(&root, Some(&raw mut free), None, None) }.ok()?;
         Some(Self {
             real,
@@ -1652,6 +1653,7 @@ fn named_streams(path: &Path) -> windows::core::Result<Vec<String>> {
     use windows::Win32::Foundation::{ERROR_HANDLE_EOF, ERROR_INVALID_PARAMETER};
     let wide = HSTRING::from(path.as_os_str());
     let mut data = WIN32_FIND_STREAM_DATA::default();
+    // SAFETY: wide lives through the call and data is a writable WIN32_FIND_STREAM_DATA.
     let first =
         unsafe { FindFirstStreamW(&wide, FindStreamInfoStandard, (&raw mut data).cast(), None) };
     let handle = match first {
@@ -1676,12 +1678,14 @@ fn named_streams(path: &Path) -> windows::core::Result<Vec<String>> {
         if let Some(name) = full.split(':').nth(1).filter(|name| !name.is_empty()) {
             names.push(name.to_owned());
         }
+        // SAFETY: the successful search still owns its handle and data is the same live buffer.
         match unsafe { FindNextStreamW(handle, (&raw mut data).cast()) } {
             Ok(()) => {}
             Err(e) if e.code() == ERROR_HANDLE_EOF.to_hresult() => break Ok(names),
             Err(e) => break Err(e),
         }
     };
+    // SAFETY: this is the only close of the valid search handle and iteration has ended.
     let _ = unsafe { FindClose(handle) };
     result
 }
@@ -1697,6 +1701,7 @@ fn create_like(folder: &Folder) -> windows::core::Result<()> {
     refuse_eas_for_test(&folder.src)?;
     let src = HSTRING::from(folder.src.as_os_str());
     let dst = HSTRING::from(folder.dst.as_os_str());
+    // SAFETY: both HSTRINGs keep the nul-terminated paths alive through the call.
     unsafe { CreateDirectoryExW(&src, &dst, None) }
 }
 

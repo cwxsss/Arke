@@ -37,7 +37,12 @@ fn derive_access(letter: char, label: &str, skip: Option<&str>, after: bool) -> 
 /// has none.
 fn access_in(locale: &str, name: &str, label: &str, skip: Option<&str>) -> Option<Access> {
     let key = access_key(name);
-    let letter = t!(key.as_str(), locale = locale).chars().next()?;
+    let text = t!(key.as_str(), locale = locale);
+    // A missing translation echoes the key. Its initial A belongs to Copy path.
+    if text == key {
+        return None;
+    }
+    let letter = text.chars().next()?;
     letter
         .is_alphanumeric()
         .then(|| derive_access(letter, label, skip, writes_key_after(locale)))
@@ -65,7 +70,8 @@ fn access_key(name: &str) -> String {
 /// together with another.
 pub(crate) fn assign_access(rows: &[(Option<&'static str>, &str)]) -> Vec<Option<Access>> {
     let mut taken: Vec<char> = Vec::new();
-    rows.iter()
+    let mut assigned: Vec<_> = rows
+        .iter()
         .map(|&(name, label)| {
             let access = own_access(name?, label, None)?;
             let key = access.key.to_lowercase().next()?;
@@ -75,7 +81,40 @@ pub(crate) fn assign_access(rows: &[(Option<&'static str>, &str)]) -> Vec<Option
             taken.push(key);
             Some(access)
         })
-        .collect()
+        .collect();
+    // A menu may offer several groups by name. Give these rows and the drive ordering
+    // commands spare keys only after reserving every fixed shortcut in the menu.
+    let after = writes_key_after(&rust_i18n::locale());
+    for (&(name, label), slot) in rows.iter().zip(&mut assigned) {
+        if slot.is_some()
+            || !matches!(
+                name,
+                Some(
+                    "move_up"
+                        | "move_down"
+                        | "new_group"
+                        | "move_group"
+                        | "remove_group"
+                        | "rename_group"
+                )
+            )
+        {
+            continue;
+        }
+        let letters = label
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .map(|c| c.to_ascii_lowercase());
+        if let Some(key) = letters
+            .chain('1'..='9')
+            .chain('a'..='z')
+            .find(|c| !taken.contains(c))
+        {
+            taken.push(key);
+            *slot = Some(derive_access(key, label, None, after));
+        }
+    }
+    assigned
 }
 
 /// Whether access keys are drawn underlined, by the Windows rule: not in a menu opened with the
@@ -742,6 +781,25 @@ mod access_tests {
         assert_eq!(keys[1], None);
         assert_eq!(keys[2], None, "the second T gives it up");
         assert_eq!(keys[3].map(|a| a.key), Some('r'));
+    }
+
+    #[test]
+    fn dynamic_rows_reserve_copy_path_and_each_get_a_spare_key() {
+        let keys = assign_access(&[
+            (Some("new_group"), "Add group"),
+            (Some("move_group"), "Add to Work"),
+            (Some("move_group"), "Add to Home"),
+            (Some("copy_path"), "Copy path"),
+        ]);
+        let mut letters: Vec<_> = keys
+            .into_iter()
+            .flatten()
+            .map(|a| a.key.to_ascii_lowercase())
+            .collect();
+        assert_eq!(letters.last(), Some(&'a'));
+        letters.sort_unstable();
+        letters.dedup();
+        assert_eq!(letters.len(), 4);
     }
 
     #[test]

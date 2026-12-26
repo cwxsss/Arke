@@ -421,6 +421,10 @@ fn split_input(base: &Path, text: &str) -> Option<(PathBuf, String)> {
     }
     match text.rfind('\\') {
         Some(i) => {
+            // A scheme alone has no server to list while the address is being typed.
+            if arke_core::remote::names_no_target(&text[..=i]) {
+                return None;
+            }
             let dir = arke_core::path::resolve_input(base, &text[..=i])?;
             Some((dir, text[i + 1..].to_owned()))
         }
@@ -2281,6 +2285,8 @@ mod tests {
             Some((PathBuf::from(r"C:\home"), "docs".to_owned()))
         );
         assert_eq!(split_input(base, "  "), None);
+        assert_eq!(split_input(base, "https://"), None);
+        assert_eq!(split_input(base, "ftp://server"), None);
     }
 
     #[test]
