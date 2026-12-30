@@ -4074,3 +4074,29 @@ elevate.polkit_message:
   fr: "Arke a besoin de l'autorisation d'administrateur pour modifier des fichiers que seul un administrateur peut modifier"
   ko: "관리자만 변경할 수 있는 파일을 변경하려면 Arke에 관리자 권한이 필요합니다"
   th: "Arke ต้องใช้สิทธิ์ผู้ดูแลระบบเพื่อเปลี่ยนแปลงไฟล์ที่มีเพียงผู้ดูแลระบบเท่านั้นที่เปลี่ยนแปลงได้"
+
+error.menu_command_failed:
+  en: 'The command didn''t run: %{error}'
+  zh-TW: 這個指令沒有執行成功：%{error}
+  zh-CN: 这个命令没有执行成功：%{error}
+  de: 'Der Befehl wurde nicht ausgeführt: %{error}'
+  es: 'El comando no se ejecutó: %{error}'
+  pt-BR: 'O comando não foi executado: %{error}'
+  ja: 'コマンドを実行できませんでした: %{error}'
+  ru: 'Команда не выполнена: %{error}'
+  fr: 'La commande n''a pas été exécutée : %{error}'
+  ko: '명령을 실행하지 못했습니다: %{error}'
+  th: 'เรียกใช้คำสั่งไม่สำเร็จ: %{error}'
+
+error.disc_unlisted:
+  en: "This disc can't be read. It may be blank or damaged, or there may be no disc in the drive. Discs are burnt with File Explorer."
+  zh-TW: 讀不到這張光碟。它可能是空白的或已損壞，也可能光碟機裡沒有光碟。燒錄光碟要用檔案總管。
+  zh-CN: 无法读取这张光盘。它可能是空白的或已损坏，也可能光驱里没有光盘。刻录光盘要用文件资源管理器。
+  de: "Diese Disc kann nicht gelesen werden. Sie ist möglicherweise leer oder beschädigt, oder es liegt keine Disc im Laufwerk. Discs werden mit dem Datei-Explorer gebrannt."
+  es: "No se puede leer este disco. Puede estar en blanco o dañado, o quizá no haya ningún disco en la unidad. Los discos se graban con el Explorador de archivos."
+  pt-BR: "Não é possível ler este disco. Ele pode estar em branco ou danificado, ou talvez não haja disco na unidade. Os discos são gravados com o Explorador de Arquivos."
+  ja: "このディスクを読み取れません。空白か破損している、またはドライブにディスクが入っていない可能性があります。ディスクへの書き込みはエクスプローラーで行います。"
+  ru: "Не удаётся прочитать этот диск. Возможно, он пуст или повреждён, либо в дисководе нет диска. Диски записываются с помощью Проводника."
+  fr: "Impossible de lire ce disque. Il est peut-être vierge ou endommagé, ou il n'y a pas de disque dans le lecteur. Les disques se gravent avec l'Explorateur de fichiers."
+  ko: "이 디스크를 읽을 수 없습니다. 비어 있거나 손상되었거나 드라이브에 디스크가 없을 수 있습니다. 디스크 쓰기는 파일 탐색기로 합니다."
+  th: "อ่านดิสก์นี้ไม่ได้ ดิสก์อาจว่างเปล่าหรือเสียหาย หรืออาจไม่มีดิสก์ในไดรฟ์ การเขียนดิสก์ทำได้ด้วย File Explorer"

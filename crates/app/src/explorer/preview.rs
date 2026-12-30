@@ -66,7 +66,10 @@ use super::{AppEvent, Explorer, kind_icon, spawn_thread};
 use office::{SlidesView, WorkbookView};
 
 mod folder_total;
+mod heights;
 mod load;
+mod markdown;
+mod markdown_view;
 mod office;
 mod pane;
 mod pdf_pane;
@@ -79,10 +82,11 @@ use crate::splitter::{DragEnd, Splitter};
 use crate::theme;
 // The Length column reads lengths the way the preview's details do (`explorer/length.rs`).
 pub(super) use load::media_details_of;
+pub(crate) use markdown::Page as MarkdownPage;
+use markdown::{MdHead, MdView};
 pub(super) use pane::preview_frame;
 pub(crate) use pane::{PreviewEvent, PreviewIcon, PreviewPane, PreviewProps};
 pub(crate) use pdf_pane::RenderedPage;
-pub(super) use select::{TextSelect, select_runs, text_piece};
 use text::TextHead;
 #[cfg(test)]
 pub(crate) use text::take_built_rows_for_test;
@@ -105,8 +109,6 @@ const SKELETON_PULSE: Duration = Duration::from_millis(1200);
 const IMAGE_SIDE: u32 = 1600;
 /// Bytes read for text previews (scrolled past, the rest of the file is read as needed)
 const TEXT_HEAD: u64 = 64 * 1024;
-/// Max lines in Markdown previews
-const TEXT_LINES: usize = 400;
 /// Max folder preview entries (beyond that only the total is shown)
 const FOLDER_ITEMS: usize = 500;
 /// Max archive preview entries
@@ -154,14 +156,17 @@ fn lines_with_marks(
     lines
 }
 
-/// The first [`TEXT_LINES`] lines of a Markdown file, joined with `\n` (the layout splits on that),
-/// with every hard break ending a line as in [`line_spans`].
+/// The lines of a Markdown file, joined with `\n` (the layout splits on that), with every hard
+/// break ending a line as in [`line_spans`].
 fn markdown_lines(text: &str) -> String {
-    line_spans(text)
-        .take(TEXT_LINES)
-        .map(|(start, end)| &text[start..end])
-        .collect::<Vec<_>>()
-        .join("\n")
+    let mut out = String::with_capacity(text.len());
+    for (ix, (start, end)) in line_spans(text).enumerate() {
+        if ix > 0 {
+            out.push('\n');
+        }
+        out.push_str(&text[start..end]);
+    }
+    out
 }
 
 /// Byte ranges of the lines in `text`, without their breaks. Every hard break DirectWrite knows
@@ -213,9 +218,9 @@ pub(crate) enum PreviewBody {
     Gzip(GzipInner),
     /// A rendered PDF page
     Pdf(PdfView),
-    /// Markdown, parsed, and the pictures in it that were read from its folder (#554), keyed by
-    /// the source as written; they arrive after the text.
-    Markdown(Arc<arke_core::markdown::Doc>, MdImages),
+    /// Markdown, parsed, and the pictures in it from its folder (#554); the rest of a long file
+    /// and the pictures are read as they come into view
+    Markdown(Rc<MdView>),
     /// Archive contents
     Archive(Arc<ArchiveListing>),
     /// Folder contents (folders first, natural name order) and total count
@@ -250,9 +255,6 @@ pub(crate) struct MdImage {
     pub(crate) height: u32,
 }
 
-/// The pictures of a Markdown preview by source; one that isn't here shows its description.
-pub(crate) type MdImages = Arc<std::collections::HashMap<String, MdImage>>;
-
 /// What a plain `.gz` file holds.
 #[derive(Clone, Debug)]
 pub(crate) struct GzipInner {
@@ -285,7 +287,7 @@ pub(crate) enum PreviewData {
         target: (u32, u32),
         render: PdfPage,
     },
-    Markdown(arke_core::markdown::Doc),
+    Markdown(MdHead),
     Archive(ArchiveListing),
     /// A `.gz` file, with its content's text when that is small text
     Gzip {
@@ -1140,14 +1142,12 @@ impl Explorer {
         if self.view().is_none() {
             return pane.into_any_element();
         }
-        if count > super::view::SIZE_SUM_MAX {
-            return pane
-                .child(subtle(t!("preview.too_many").into_owned()))
-                .into_any_element();
-        }
-        // Counted once for the list and the selection, not on every frame.
+        // Counted once for the list and the selection, not on every frame. A long list is counted
+        // in the background.
         let (Some(totals), Some(kinds)) = (self.selection_totals(), self.selection_kinds()) else {
-            return pane.into_any_element();
+            return pane
+                .child(subtle(t!("props.calculating").into_owned()))
+                .into_any_element();
         };
         let (files, dirs) = (totals.files, totals.dirs);
         let mut rows: Vec<(String, String)> = Vec::new();
@@ -1224,8 +1224,6 @@ impl PreviewBody {
 
 #[cfg(test)]
 mod code_tests {
-    use std::path::Path;
-
     use super::pane::wrappable_path;
     use super::*;
 
@@ -1277,70 +1275,6 @@ mod code_tests {
             "# Title\n\ntext\n- item\nlast"
         );
         assert_eq!(markdown_lines("a\u{c}b\u{c}c"), "a\nb\nc");
-        let long = "line\r".repeat(TEXT_LINES + 10);
-        assert_eq!(markdown_lines(&long).lines().count(), TEXT_LINES);
-    }
-
-    /// A PNG of one color.
-    fn png(width: u32, height: u32) -> Vec<u8> {
-        let mut bytes = Vec::new();
-        image::RgbaImage::from_pixel(width, height, image::Rgba([10, 120, 200, 255]))
-            .write_to(
-                &mut std::io::Cursor::new(&mut bytes),
-                image::ImageFormat::Png,
-            )
-            .unwrap();
-        bytes
-    }
-
-    /// Markdown pictures (#554): the ones in the folder are decoded; one that is missing, too big
-    /// or not a picture, and any path out of the folder, is left out (it shows its description).
-    #[test]
-    fn markdown_pictures_come_from_the_folder_and_are_limited() {
-        let fs = arke_core::fake::FakeFs::new();
-        // Joined with this system's separator, as the preview joins what the document names.
-        let docs = Path::new("docs");
-        fs.set_content(docs.join("img").join("a.png"), png(8, 6));
-        fs.set_content(docs.join("b.png"), png(4, 4));
-        fs.set_content("up.png", png(4, 4));
-        fs.set_content(r"C:\abs.png", png(4, 4));
-        fs.set_content(docs.join("broken.png"), b"not a picture".to_vec());
-        fs.set_content(
-            docs.join("huge.png"),
-            vec![0; arke_core::filetype::MAX_THUMBNAIL_SOURCE as usize + 1],
-        );
-        let sources: Vec<String> = [
-            "img/a.png",
-            "../up.png",
-            r"C:\abs.png",
-            "//srv/share/n.png",
-            "https://example.com/w.png",
-            "gone.png",
-            "broken.png",
-            "huge.png",
-            "b.png",
-        ]
-        .map(String::from)
-        .to_vec();
-        let found = load::load_markdown_images(&*fs, docs, &sources);
-        let names: Vec<&str> = found.iter().map(|(src, _)| src.as_str()).collect();
-        assert_eq!(names, ["img/a.png", "b.png"]);
-        assert_eq!((found[0].1.width, found[0].1.height), (8, 6));
-    }
-
-    /// A long document reads only so many pictures.
-    #[test]
-    fn markdown_pictures_are_capped() {
-        let fs = arke_core::fake::FakeFs::new();
-        let docs = Path::new("docs");
-        let sources: Vec<String> = (0..load::MD_IMAGES_MAX + 10)
-            .map(|i| {
-                fs.set_content(docs.join(format!("{i}.png")), png(2, 2));
-                format!("{i}.png")
-            })
-            .collect();
-        let found = load::load_markdown_images(&*fs, docs, &sources);
-        assert_eq!(found.len(), load::MD_IMAGES_MAX);
     }
 
     /// A CSV saved with lone CRs (old Mac Excel), or with CRs, VTs, FFs or NELs inside its fields,
@@ -1414,8 +1348,13 @@ impl PreviewPane {
                 generation,
                 details,
             } => self.handle_preview_media(generation, details, cx),
-            AppEvent::PreviewImages { generation, images } => {
-                self.handle_preview_images(generation, images, cx);
+            AppEvent::PreviewPicture {
+                generation,
+                src,
+                image,
+            } => self.handle_preview_picture(generation, src, image, cx),
+            AppEvent::PreviewMarkdown { generation, page } => {
+                self.handle_preview_markdown(generation, page, cx)
             }
             AppEvent::ZoomImage { generation, image } => {
                 self.handle_zoom_image(generation, image, cx);

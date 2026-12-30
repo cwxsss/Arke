@@ -148,6 +148,15 @@ impl Handler {
     /// Folder verbs and Win+E can be enabled independently. Only the folder verbs
     /// need a COM class and the administrator registration check.
     pub(crate) fn sync(&self, wanted: bool, win_e: bool) {
+        // A failed update can temporarily run this process as arke.exe.kept. Do not register that
+        // path because the installer will move it back as soon as the lock is released.
+        if (wanted || win_e) && super::exe_follow::name_before_setup(&self.exe).is_some() {
+            log::info!(
+                "folder handler: waiting for arke.exe while running as {}",
+                self.exe.display()
+            );
+            return;
+        }
         let result = match (wanted, win_e) {
             (true, _) => self.register(win_e),
             (false, true) => {
@@ -227,11 +236,24 @@ fn allowed_here(is_set: impl Fn(&str) -> bool) -> bool {
 /// registration is undone.
 pub(crate) fn follow_setting(store: &Entity<SettingsStore>, handler: Handler, cx: &mut App) {
     let (tx, rx) = flume::unbounded::<(bool, bool)>();
-    let handler = Arc::new(handler);
     crate::platform::spawn_thread("folder-handler", move || {
+        // The installer can start the saved executable before its normal name is free.
+        // Wait off the UI thread, retaining only the latest preference while we wait.
+        let mut handler = handler;
+        let mut restored = super::exe_follow::name_before_setup(&handler.exe);
         // What the last sync made of the setting; `None` before the first, at startup.
         let mut last: Option<bool> = None;
         while let Ok(mut wanted) = rx.recv() {
+            if let Some(path) = restored.take() {
+                while std::fs::File::open(&path).is_err() {
+                    match rx.recv_timeout(std::time::Duration::from_secs(1)) {
+                        Ok(newer) => wanted = newer,
+                        Err(flume::RecvTimeoutError::Disconnected) => return,
+                        Err(flume::RecvTimeoutError::Timeout) => {}
+                    }
+                }
+                handler.exe = path;
+            }
             while let Ok(newer) = rx.try_recv() {
                 wanted = newer;
             }
@@ -282,7 +304,9 @@ pub(crate) fn follow_registration(store: &Entity<SettingsStore>, resident: bool,
     // Only the resident Arke asks for approval to register the class machine-wide: one prompt
     // for one change, whichever window it was made in.
     let handler = if resident {
-        let machine = Arc::new(machine_class::SystemMachine::new(handler.exe.clone()));
+        let exe = super::exe_follow::name_before_setup(&handler.exe)
+            .unwrap_or_else(|| handler.exe.clone());
+        let machine = Arc::new(machine_class::SystemMachine::new(exe));
         let jobs = machine_class::start(machine, cx);
         handler
             .with_com_check(Arc::new(super::folder_com::works))
@@ -507,6 +531,23 @@ mod tests {
             before,
             "the other program's command is back"
         );
+    }
+
+    /// An installer failure may start the previous build as `arke.exe.kept`; registration waits
+    /// for the installer to restore the normal name instead of publishing a dead path.
+    #[gpui::test]
+    fn kept_exe_does_not_register_folder_handler(cx: &mut TestAppContext) {
+        let reg = Arc::new(MemoryRegistry::default());
+        let backup = Arc::new(MemoryBackup::default());
+        let handler = Handler::new(
+            Arc::clone(&reg) as Arc<dyn Registry>,
+            Arc::clone(&backup) as Arc<dyn BackupStore>,
+            PathBuf::from(r"C:\Apps\Arke\arke.exe.kept"),
+        );
+        cx.update(|_| handler.sync(true, true));
+        cx.update(|_| handler.sync(false, true));
+        assert_eq!(reg.writes(), 0);
+        assert!(backup.load().unwrap().is_none());
     }
 
     /// The resident Arke's check decides whether the folder verbs call it over COM, both ways;

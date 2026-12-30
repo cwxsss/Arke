@@ -37,11 +37,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnimationExt, AnyElement, App, Bounds, ClickEvent, Context, DispatchPhase, Entity,
-    EventEmitter, FocusHandle, Focusable, KeyBinding, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, PinchEvent, Pixels, Point, ScrollDelta, ScrollEvent,
-    ScrollStrategy, SharedString, Subscription, TouchPhase, UniformListScrollHandle, WeakEntity,
-    Window, actions, anchored, canvas, deferred, div, point, prelude::*, px, svg, uniform_list,
+    AnimationExt, AnyElement, App, Bounds, ClickEvent, Context, DispatchPhase, ElementInputHandler,
+    Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable, KeyBinding, KeyDownEvent,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PinchEvent, Pixels, Point,
+    ScrollDelta, ScrollEvent, ScrollStrategy, SharedString, Subscription, Task, TouchPhase,
+    UTF16Selection, UniformListScrollHandle, WeakEntity, Window, actions, anchored, canvas,
+    deferred, div, point, prelude::*, px, svg, uniform_list,
 };
 use rust_i18n::t;
 
@@ -49,10 +50,11 @@ use arke_core::filetype::{FileKind, kind_for_extension};
 use arke_core::filter::FieldMatch;
 use arke_core::format::{format_count, format_size};
 use arke_core::sort::{MAX_SORT_KEYS, SortColumn};
-use arke_core::{Entry, EntryKind};
+use arke_core::{Entry, EntryKind, TypeAhead};
 
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
+use crate::explorer::ops::{DeleteFiles, DeletePermanently};
 use crate::explorer::restore_undo::Restoring;
 use crate::explorer::{
     ConfirmButton, ConfirmKeys, Cues, DragPreview, DraggedFiles, Explorer, IconSize, MenuConfirm,
@@ -119,11 +121,10 @@ pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("escape", RecycleClose, Some(CONTEXT)),
         KeyBinding::new("ctrl-a", RecycleSelectAll, Some(CONTEXT)),
-        KeyBinding::new("delete", RecyclePurge, Some(CONTEXT)),
-        // As in a folder (#844): Shift+Delete deletes permanently, which Delete already does
-        // here, with the same confirmation.
-        KeyBinding::new("shift-delete", RecyclePurge, Some(CONTEXT)),
         KeyBinding::new("ctrl-x", RecycleCut, Some(CONTEXT)),
+        KeyBinding::new("delete", DeleteFiles, Some(CONTEXT)),
+        KeyBinding::new("ctrl-d", DeleteFiles, Some(CONTEXT)),
+        KeyBinding::new("shift-delete", DeletePermanently, Some(CONTEXT)),
         KeyBinding::new("f5", RecycleReload, Some(CONTEXT)),
         KeyBinding::new("up", RecycleUp, Some(CONTEXT)),
         KeyBinding::new("down", RecycleDown, Some(CONTEXT)),
@@ -319,6 +320,9 @@ pub(crate) struct RecycleBin {
     items: Vec<RecycledItem>,
     /// A listing has finished (don't say "empty" before that)
     loaded: bool,
+    /// Cached total for the rows currently shown. Large bins can redraw frequently while they
+    /// stream in, so avoid rescanning every row just to update the status text (#3018).
+    shown_size: Cell<Option<(u64, u64)>>,
     /// `items` is a whole listing, not the first part of one still coming in or cut short.
     complete: bool,
     /// The listing running now, if any.
@@ -326,8 +330,14 @@ pub(crate) struct RecycleBin {
     /// Why the bin couldn't be listed, shown in place of the list while it has no items.
     error: Option<SharedString>,
     selected: BTreeSet<usize>,
-    /// Last clicked row: anchor for Shift ranges and arrow keys
+    /// Item with keyboard focus, independent of the selected set.
     cursor: Option<usize>,
+    /// Fixed end of the current Shift range, in item indices.
+    range_anchor: Option<usize>,
+    /// The type-ahead prefix used by the list, including pinyin for Chinese names.
+    typeahead: TypeAhead,
+    /// Text currently composed by an input method. It is committed only when the IME accepts it.
+    ime_marked: String,
     sort: (Column, bool),
     scroll: UniformListScrollHandle,
     scrollbar_drag: ScrollbarDrag,
@@ -337,6 +347,9 @@ pub(crate) struct RecycleBin {
     list_bounds: Rc<Cell<Bounds<Pixels>>>,
     /// A row took the left press that is going to the list next: it starts no rectangle.
     row_pressed: bool,
+    /// A row took a right press.  The menu opens when that press is released, matching folder
+    /// menus and allowing the pointer to leave the row while the button is held (#3038).
+    right_pressed: bool,
     /// A column divider being dragged: the column, where the pointer pressed and the column's
     /// width then.
     col_drag: Option<(crate::prefs::Col, Pixels, Pixels)>,
@@ -387,6 +400,10 @@ pub(crate) struct RecycleBin {
     shown: Option<Arc<[usize]>>,
     /// Changes with `items` (a new listing or order), so the filter matches the new list.
     revision: u64,
+    /// The latest background ordering task. Its generation guards against an older result
+    /// replacing a newer listing or sort choice.
+    reorder: Option<Task<()>>,
+    reorder_generation: u64,
     /// Redraws the progress toast as the operation center polls the job, and follows a restore or
     /// permanent delete starting and ending (also one started by an earlier page); the search box.
     /// Also: lists the bin again when a paste took items out of it.
@@ -421,6 +438,8 @@ struct Marquee {
     current: Point<Pixels>,
     /// The selection before the drag (kept with Ctrl)
     base: BTreeSet<usize>,
+    /// Ctrl makes the rectangle invert what it reaches, as a folder's selection does.
+    toggle: bool,
     /// Past the drag threshold: only then is it drawn and the selection changes
     dragging: bool,
 }
@@ -494,6 +513,9 @@ enum Listed {
 /// The batches a listing sends the page are at least this far apart (but the first), so a big
 /// bin is sorted into the list a few times a second rather than for every few items read.
 const BATCH_EVERY: Duration = Duration::from_millis(150);
+/// Sorting a short list inline avoids a visible reordering delay. Larger bins use the background
+/// executor so selection, scrolling and the window remain responsive.
+const INLINE_SORT_MAX: usize = 1_000;
 
 /// Gathers what the listing thread reads into the batches it sends: the first at once, then at
 /// most one per [`BATCH_EVERY`], and what is left at the end.
@@ -603,11 +625,15 @@ impl RecycleBin {
             owner: Explorer::owner_from(window),
             items: Vec::new(),
             loaded: false,
+            shown_size: Cell::new(None),
             complete: false,
             listing: None,
             error: None,
             selected: BTreeSet::new(),
             cursor: None,
+            range_anchor: None,
+            typeahead: TypeAhead::default(),
+            ime_marked: String::new(),
             // Most recently deleted first: usually what you're looking for.
             sort: (Column::Deleted, false),
             scroll: UniformListScrollHandle::new(),
@@ -615,6 +641,7 @@ impl RecycleBin {
             marquee: None,
             list_bounds: Rc::default(),
             row_pressed: false,
+            right_pressed: false,
             col_drag: None,
             ask: None,
             queued_ask: None,
@@ -643,6 +670,8 @@ impl RecycleBin {
             filter: ItemFilter::default(),
             shown: None,
             revision: 0,
+            reorder: None,
+            reorder_generation: 0,
             _subscriptions: [ops, running, searched, changed],
             _redraw: redraw,
             media,
@@ -747,6 +776,9 @@ impl RecycleBin {
         if let Some(old) = self.listing.take() {
             old.stop.store(true, Ordering::Relaxed);
         }
+        // A reload supersedes any ordering snapshot still running for the old listing.
+        self.reorder_generation = self.reorder_generation.wrapping_add(1);
+        self.reorder.take();
         self.serial = self.serial.wrapping_add(1);
         let serial = self.serial;
         let stop = Arc::new(AtomicBool::new(false));
@@ -872,13 +904,26 @@ impl RecycleBin {
         Self::busy(cx).is_none() && self.complete && !self.items.is_empty()
     }
 
-    /// Changes the items with `change`, then sorts them by the current order, keeping selections
-    /// that still exist. While filtered, the rows shown follow their items into the new list until
-    /// the filter has matched it (at once for a short list), so a row never stands for another
-    /// item. A batch added to a sorted list costs about one pass over it (the sort finds the
-    /// sorted part as a run).
+    /// Changes the items with `change`, keeping selections and the filtered rows by their `$R`
+    /// path. Ordering is always delegated to [`request_sort`] so a large bin never sorts on the UI
+    /// thread.
     fn relist(&mut self, change: impl FnOnce(&mut Vec<RecycledItem>), cx: &mut Context<Self>) {
-        let chosen: BTreeSet<String> = self
+        let state = self.list_state();
+        change(&mut self.items);
+        self.restore_list_state(state, cx);
+        self.request_sort(cx);
+    }
+
+    /// Stable identifiers for the selected item, cursor and filtered rows. Indexes are only a
+    /// drawing detail and cannot survive an asynchronous sort.
+    fn list_state(
+        &self,
+    ) -> (
+        BTreeSet<String>,
+        Option<String>,
+        Option<std::collections::HashSet<String>>,
+    ) {
+        let chosen = self
             .selected
             .iter()
             .filter_map(|&ix| self.items.get(ix).map(|item| item.now.clone()))
@@ -886,14 +931,33 @@ impl RecycleBin {
         let cursor = self
             .cursor
             .and_then(|ix| self.items.get(ix).map(|item| item.now.clone()));
-        let shown: Option<std::collections::HashSet<String>> = self.shown.as_ref().map(|rows| {
+        let shown = self.shown.as_ref().map(|rows| {
             rows.iter()
                 .filter_map(|&ix| self.items.get(ix).map(|item| item.now.clone()))
                 .collect()
         });
-        change(&mut self.items);
-        self.sort_items();
+        (chosen, cursor, shown)
+    }
+
+    /// Replaces the current list while retaining selection, cursor and filter membership by the
+    /// item's stable recycle path. This is used both for newly read batches and for a sorted result.
+    fn replace_items(&mut self, items: Vec<RecycledItem>, cx: &mut Context<Self>) {
+        let state = self.list_state();
+        self.items = items;
+        self.restore_list_state(state, cx);
+    }
+
+    fn restore_list_state(
+        &mut self,
+        (chosen, cursor, shown): (
+            BTreeSet<String>,
+            Option<String>,
+            Option<std::collections::HashSet<String>>,
+        ),
+        cx: &mut Context<Self>,
+    ) {
         self.revision = self.revision.wrapping_add(1);
+        self.shown_size.set(None);
         self.selected = self
             .items
             .iter()
@@ -901,6 +965,7 @@ impl RecycleBin {
             .filter(|(_, item)| chosen.contains(&item.now))
             .map(|(ix, _)| ix)
             .collect();
+        self.range_anchor = None;
         self.cursor = cursor.and_then(|now| self.items.iter().position(|item| item.now == now));
         self.shown = shown.map(|shown| {
             self.items
@@ -913,6 +978,38 @@ impl RecycleBin {
         if self.filter.is_active() {
             ItemFilter::refilter(self, cx);
         }
+    }
+
+    /// Starts the latest ordering in the background. Dropping the previous task avoids needless
+    /// work, while the generation check also protects against a result already queued on the UI
+    /// executor.
+    fn request_sort(&mut self, cx: &mut Context<Self>) {
+        self.reorder_generation = self.reorder_generation.wrapping_add(1);
+        let generation = self.reorder_generation;
+        let sort = self.sort;
+        if self.items.len() <= INLINE_SORT_MAX {
+            self.reorder.take();
+            let state = self.list_state();
+            self.items = sort_recycled(std::mem::take(&mut self.items), sort);
+            self.restore_list_state(state, cx);
+            return;
+        }
+        let items = self.items.clone();
+        self.reorder.take();
+        self.reorder = Some(cx.spawn(async move |this, cx| {
+            let sorted = cx
+                .background_executor()
+                .spawn(async move { sort_recycled(items, sort) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if this.reorder_generation != generation {
+                    return;
+                }
+                this.reorder = None;
+                this.replace_items(sorted, cx);
+                cx.notify();
+            });
+        }));
     }
 
     /// Rows in the list: every item, or the ones the filter shows.
@@ -944,19 +1041,19 @@ impl RecycleBin {
         (0..self.row_count()).filter_map(|row| self.item_at(row))
     }
 
-    fn sort_items(&mut self) {
-        let (column, ascending) = self.sort;
-        self.items.sort_by(|a, b| {
-            let order = match column {
-                Column::Name => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
-                Column::From => a.from.cmp(&b.from),
-                Column::Deleted => a.deleted.cmp(&b.deleted),
-                Column::Size => a.size.cmp(&b.size),
-            };
-            let order = if ascending { order } else { order.reverse() };
-            // Ties by name so the order is stable.
-            order.then_with(|| a.name.cmp(&b.name))
-        });
+    fn shown_size(&self) -> u64 {
+        if let Some((revision, size)) = self.shown_size.get()
+            && revision == self.revision
+        {
+            return size;
+        }
+        let size = self
+            .shown_items()
+            .filter_map(|ix| self.items.get(ix))
+            .map(|item| item.size)
+            .sum();
+        self.shown_size.set(Some((self.revision, size)));
+        size
     }
 
     fn set_sort(&mut self, column: Column, cx: &mut Context<Self>) {
@@ -967,13 +1064,13 @@ impl RecycleBin {
             matches!(column, Column::Name | Column::From)
         };
         self.sort = (column, ascending);
-        // Keep the same items selected after re-sorting.
-        self.relist(|_| {}, cx);
+        self.request_sort(cx);
         cx.notify();
     }
 
     fn click_row(&mut self, ix: usize, event: &ClickEvent, cx: &mut Context<Self>) {
         let m = event.modifiers();
+        self.range_anchor = None;
         if m.shift {
             // Over the rows shown: items filtered out between the two stay out.
             let to = self.row_of(ix).unwrap_or(0);
@@ -1234,6 +1331,104 @@ impl RecycleBin {
             .collect()
     }
 
+    /// Handles text typed while the list owns the keyboard. `TypeAhead` also checks pinyin
+    /// spellings, so a Chinese IME commit and ordinary Latin key presses use one path.
+    fn type_ahead(&mut self, text: &str, quiet: bool, cx: &mut Context<Self>) {
+        if text.is_empty() || self.ask.is_some() || self.menu.is_some() {
+            return;
+        }
+        if text == " " && !self.typeahead.is_typing(Instant::now()) {
+            if let Some(ix) = self.cursor.or_else(|| self.item_at(0)) {
+                self.cursor = Some(ix);
+                self.selected = BTreeSet::from([ix]);
+                cx.notify();
+            }
+            self.typeahead.reset();
+            cx.stop_propagation();
+            return;
+        }
+        let rows: Vec<usize> = self.shown_items().collect();
+        let entries: Vec<Entry> = rows
+            .iter()
+            .filter_map(|&ix| self.items.get(ix))
+            .map(row_entry)
+            .collect();
+        let cursor = self
+            .cursor
+            .and_then(|ix| rows.iter().position(|&row| row == ix));
+        let Some(row) = self.typeahead.input(text, Instant::now(), &entries, cursor) else {
+            if !quiet {
+                self.shell.beep();
+            }
+            cx.stop_propagation();
+            return;
+        };
+        let Some(&ix) = rows.get(row) else {
+            return;
+        };
+        self.range_anchor = None;
+        self.cursor = Some(ix);
+        self.selected = BTreeSet::from([ix]);
+        self.scroll
+            .scroll_to_item(row / self.per_line(), ScrollStrategy::Center);
+        cx.notify();
+        cx.stop_propagation();
+    }
+
+    fn key_typed(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        let modifiers = event.keystroke.modifiers;
+        if !modifiers.alt
+            && !modifiers.platform
+            && !modifiers.function
+            && (modifiers.shift || modifiers.control)
+            && self.ask.is_none()
+            && self.menu.is_none()
+            && self.ime_marked.is_empty()
+        {
+            let step = match event.keystroke.key.as_str() {
+                "up" => Some(Step::Prev),
+                "down" => Some(Step::Next),
+                "left" => Some(Step::Left),
+                "right" => Some(Step::Right),
+                "home" => Some(Step::First),
+                "end" => Some(Step::Last),
+                "pageup" => Some(Step::PageUp),
+                "pagedown" => Some(Step::PageDown),
+                _ => None,
+            };
+            if let Some(step) = step {
+                self.step_selection(step, modifiers.shift, modifiers.control, cx);
+                cx.stop_propagation();
+                return;
+            }
+        }
+        if modifiers.control || modifiers.alt || modifiers.platform || modifiers.function {
+            return;
+        }
+        let Some(text) = event.keystroke.key_char.as_deref() else {
+            return;
+        };
+        if text.is_empty() || text.chars().any(char::is_control) {
+            return;
+        }
+        self.type_ahead(text, false, cx);
+    }
+
+    /// Transparent input surface used by Windows IMEs to deliver marked and committed text.
+    fn render_input(&self, cx: &mut Context<Self>) -> AnyElement {
+        let focus = self.focus.clone();
+        let view = cx.entity();
+        canvas(
+            move |bounds, _, _| bounds,
+            move |bounds, _, window, cx| {
+                window.handle_input(&focus, ElementInputHandler::new(bounds, view.clone()), cx);
+            },
+        )
+        .absolute()
+        .size_full()
+        .into_any_element()
+    }
+
     /// How many lines the list shows at once: what Page Up and Page Down move by.
     fn page_rows(&self) -> usize {
         let height = self.scroll.0.borrow().base_handle.bounds().size.height;
@@ -1243,6 +1438,10 @@ impl RecycleBin {
     /// Moves the cursor (and the selection, as in the file list) by `step`: Up and Down a line,
     /// Left and Right an item in the Icons view (Details rows have nothing beside them).
     fn move_cursor(&mut self, step: Step, cx: &mut Context<Self>) {
+        self.step_selection(step, false, false, cx);
+    }
+
+    fn step_selection(&mut self, step: Step, shift: bool, control: bool, cx: &mut Context<Self>) {
         let rows = self.row_count();
         let across = self.per_line();
         let sideways = matches!(step, Step::Left | Step::Right);
@@ -1268,8 +1467,24 @@ impl RecycleBin {
         let Some(ix) = self.item_at(next) else {
             return;
         };
+        if shift {
+            let anchor = *self.range_anchor.get_or_insert(self.cursor.unwrap_or(ix));
+            let from = self.row_of(anchor).unwrap_or(next);
+            if !control {
+                self.selected.clear();
+            }
+            for row in from.min(next)..=from.max(next) {
+                if let Some(item) = self.item_at(row) {
+                    self.selected.insert(item);
+                }
+            }
+        } else {
+            self.range_anchor = None;
+            if !control {
+                self.selected = BTreeSet::from([ix]);
+            }
+        }
         self.cursor = Some(ix);
-        self.selected = BTreeSet::from([ix]);
         let line = next / across;
         self.scroll.scroll_to_item(line, ScrollStrategy::Top);
         cx.notify();
@@ -1290,10 +1505,46 @@ impl RecycleBin {
             start: event.position - offset,
             current: event.position,
             base: self.selected.clone(),
+            toggle: event.modifiers.control,
             dragging: false,
         });
         self.notice = None;
         cx.notify();
+    }
+
+    /// Opens the item menu after a right-button release in the list. Keeping this on the list
+    /// surface means a press that leaves its row is handled consistently with a folder menu.
+    fn right_released(
+        &mut self,
+        event: &MouseUpEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !std::mem::take(&mut self.right_pressed) || self.ask.is_some() || self.menu.is_some() {
+            return;
+        }
+        let bounds = self.list_bounds.get();
+        if !bounds.contains(&event.position) {
+            return;
+        }
+        let offset = self.scroll.0.borrow().base_handle.offset();
+        let local = event.position - bounds.origin - offset;
+        let line_h = self.line_h();
+        if line_h <= px(0.) || local.y < px(0.) {
+            return;
+        }
+        let line = ((local.y - theme::s_4()) / line_h).floor().max(0.) as usize;
+        let column = if self.view == ViewMode::Icons {
+            self.columns_between(local.x - px(1.), local.x + px(1.))
+                .next()
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        if let Some(ix) = self.item_at(line.saturating_mul(self.per_line()).saturating_add(column))
+        {
+            self.open_menu(ix, event.position, cx);
+        }
     }
 
     fn marquee_moved(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
@@ -1351,7 +1602,13 @@ impl RecycleBin {
             for line in first..=end {
                 for column in columns.clone() {
                     if let Some(ix) = self.item_at(line * across + column) {
-                        selected.insert(ix);
+                        if marquee.toggle {
+                            if !selected.insert(ix) {
+                                selected.remove(&ix);
+                            }
+                        } else {
+                            selected.insert(ix);
+                        }
                         last = Some(ix);
                     }
                 }
@@ -1359,6 +1616,7 @@ impl RecycleBin {
         }
         self.selected = selected;
         if last.is_some() {
+            self.range_anchor = None;
             self.cursor = last;
         }
     }
@@ -1841,6 +2099,11 @@ impl RecycleBin {
             .key_context(CONTEXT)
             .track_focus(&self.focus);
         Self::key_actions(page, cx)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.focus.is_focused(window) {
+                    this.key_typed(event, cx);
+                }
+            }))
             .relative()
             .size_full()
             .flex()
@@ -1916,7 +2179,18 @@ impl RecycleBin {
                     this.list_pressed(event, cx);
                 }),
             )
+            // Forget a right press whose release went elsewhere before another row takes it.
+            .capture_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, _, _| {
+                this.right_pressed = false;
+            }))
+            .on_mouse_up(
+                MouseButton::Right,
+                cx.listener(|this, event: &MouseUpEvent, window, cx| {
+                    this.right_released(event, window, cx);
+                }),
+            )
             .child(list)
+            .child(self.render_input(cx))
             .children(self.render_marquee(cx))
             .child(Self::zoom_capture(cx))
             .child(crate::scrollbar::scrollbar(
@@ -1980,6 +2254,12 @@ impl RecycleBin {
     ) -> gpui::Stateful<gpui::Div> {
         page.on_action(cx.listener(|this, _: &RecycleClose, _, cx| this.close(cx)))
             .on_action(cx.listener(|this, _: &RecycleSelectAll, _, cx| this.select_all(cx)))
+            // Reuse the folder commands so shortcut overrides apply here as well. Both actions
+            // are permanent in the bin and share its confirmation (#2997, #844).
+            .on_action(cx.listener(|this, _: &DeleteFiles, _, cx| this.ask_purge_chosen(cx)))
+            .on_action(cx.listener(|this, _: &DeletePermanently, _, cx| {
+                this.ask_purge_chosen(cx)
+            }))
             .on_action(cx.listener(|this, _: &RecyclePurge, _, cx| this.ask_purge_chosen(cx)))
             .on_action(cx.listener(|this, _: &RecycleCut, _, cx| this.cut_chosen(cx)))
             .on_action(cx.listener(|this, _: &RecycleReload, _, cx| this.reload(cx)))
@@ -2031,7 +2311,7 @@ impl RecycleBin {
     /// Command bar status: what's running or just finished, otherwise item count and size.
     fn status(&self, cx: &App) -> SharedString {
         // While filtered: the items shown.
-        let total: u64 = self.shown_items().map(|ix| self.items[ix].size).sum();
+        let total = self.shown_size();
         let chosen: u64 = self
             .selected
             .iter()
@@ -2475,15 +2755,20 @@ impl RecycleBin {
         })
         .on_mouse_down(
             MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, _, _| this.row_pressed = true),
+            cx.listener(|this, _: &MouseDownEvent, _, _| {
+                this.row_pressed = true;
+                this.right_pressed = false;
+            }),
         )
         .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
             this.click_row(ix, event, cx);
         }))
         .on_mouse_down(
             MouseButton::Right,
-            cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                this.open_menu(ix, event.position, cx);
+            cx.listener(|this, _: &MouseDownEvent, _, _| {
+                // Keep the selection and open the menu on release. Opening on press made a
+                // right-button drag unexpectedly run a command when the pointer left the row.
+                this.right_pressed = true;
             }),
         )
     }
@@ -2997,6 +3282,7 @@ impl FilterItems for RecycleBin {
             }
         }
         self.shown = shown;
+        self.shown_size.set(None);
         if new_query {
             self.scroll.scroll_to_item(0, ScrollStrategy::Top);
         }
@@ -3023,7 +3309,6 @@ impl FilterItems for RecycleBin {
     }
 }
 
-/// Screen reader name of a row: name, original location, date deleted and size.
 /// The listing entry the media cache is asked about for a bin item: named as it was (its type
 /// decides the thumbnail), its time the deletion's, so a thumbnail never outlives the item.
 fn row_entry(item: &RecycledItem) -> Entry {
@@ -3035,6 +3320,101 @@ fn row_entry(item: &RecycledItem) -> Entry {
     Entry::new(item.name.as_str(), kind, item.size, item.deleted, 0)
 }
 
+fn utf16_len(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+impl EntityInputHandler for RecycleBin {
+    fn text_for_range(
+        &mut self,
+        _range: Range<usize>,
+        adjusted_range: &mut Option<Range<usize>>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<String> {
+        let len = utf16_len(&self.ime_marked);
+        adjusted_range.replace(0..len);
+        Some(self.ime_marked.clone())
+    }
+
+    fn selected_text_range(
+        &mut self,
+        _ignore_disabled_input: bool,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<UTF16Selection> {
+        let end = utf16_len(&self.ime_marked);
+        Some(UTF16Selection {
+            range: end..end,
+            reversed: false,
+        })
+    }
+
+    fn marked_text_range(
+        &self,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<Range<usize>> {
+        (!self.ime_marked.is_empty()).then(|| 0..utf16_len(&self.ime_marked))
+    }
+
+    fn unmark_text(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        if !self.ime_marked.is_empty() {
+            self.ime_marked.clear();
+            cx.notify();
+        }
+    }
+
+    fn replace_text_in_range(
+        &mut self,
+        _range: Option<Range<usize>>,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.ime_marked.clear();
+        if text.is_empty() || text.chars().any(char::is_control) {
+            return;
+        }
+        self.type_ahead(text, window.last_key_down_repeated(), cx);
+    }
+
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        _range: Option<Range<usize>>,
+        new_text: &str,
+        _new_selected_range: Option<Range<usize>>,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        new_text.clone_into(&mut self.ime_marked);
+        cx.notify();
+    }
+
+    fn bounds_for_range(
+        &mut self,
+        _range_utf16: Range<usize>,
+        element_bounds: Bounds<Pixels>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<Bounds<Pixels>> {
+        Some(element_bounds)
+    }
+
+    fn character_index_for_point(
+        &mut self,
+        _point: Point<Pixels>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<usize> {
+        None
+    }
+
+    fn accepts_text_input(&self, _window: &mut Window, _cx: &mut Context<Self>) -> bool {
+        self.ask.is_none() && self.menu.is_none()
+    }
+}
+
 /// An item's size as its row tells it: none for a folder whose size isn't known.
 fn size_text(item: &RecycledItem) -> String {
     if item.is_dir && item.size == 0 {
@@ -3044,6 +3424,26 @@ fn size_text(item: &RecycledItem) -> String {
     }
 }
 
+/// Sorts a snapshot of recycle records off the UI thread. The caller applies the result only when
+/// its generation is still current, so a slow sort cannot overwrite a newer listing or choice.
+fn sort_recycled(
+    mut items: Vec<RecycledItem>,
+    (column, ascending): (Column, bool),
+) -> Vec<RecycledItem> {
+    items.sort_by(|a, b| {
+        let order = match column {
+            Column::Name => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+            Column::From => a.from.cmp(&b.from),
+            Column::Deleted => a.deleted.cmp(&b.deleted),
+            Column::Size => a.size.cmp(&b.size),
+        };
+        let order = if ascending { order } else { order.reverse() };
+        order.then_with(|| a.name.cmp(&b.name))
+    });
+    items
+}
+
+/// Screen reader name of a row: name, original location, date deleted and size.
 fn item_a11y_label(item: &RecycledItem, deleted: &str, size: &str) -> String {
     let from = item.from.display().to_string();
     crate::a11y::item_label(&item.name, &[from.as_str(), deleted, size])
@@ -3177,6 +3577,40 @@ mod tests {
         assert_eq!(sent(batcher.add(vec![item("f")], at(3 * every + 2))), None);
         assert_eq!(sent(batcher.rest()), Some(1), "the rest at the end");
         assert!(Batcher::default().rest().is_none());
+    }
+
+    #[test]
+    fn recycle_sort_snapshot_orders_without_touching_the_live_list() {
+        let items = vec![item("b.txt"), item("A.txt"), item("a.txt")];
+        let sorted = sort_recycled(items.clone(), (Column::Name, true));
+        assert_eq!(
+            sorted
+                .iter()
+                .map(|item| item.name.as_str())
+                .collect::<Vec<_>>(),
+            ["A.txt", "a.txt", "b.txt"]
+        );
+        // Sorting takes ownership of the snapshot. The caller's live vector can remain unchanged
+        // until the generation check accepts the result.
+        assert_eq!(items[0].name, "b.txt");
+    }
+
+    #[test]
+    fn recycle_sort_snapshot_applies_descending_size_and_name_ties() {
+        let mut small = item("same.txt");
+        small.size = 1;
+        let mut large = item("same.txt");
+        large.size = 9;
+        let mut other = item("other.txt");
+        other.size = 9;
+        let sorted = sort_recycled(vec![small, large, other], (Column::Size, false));
+        assert_eq!(
+            sorted
+                .iter()
+                .map(|item| (item.name.as_str(), item.size))
+                .collect::<Vec<_>>(),
+            [("other.txt", 9), ("same.txt", 9), ("same.txt", 1)]
+        );
     }
 
     /// #660: what the listing sent is taken together, and a listing thread that went away

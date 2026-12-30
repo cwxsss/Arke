@@ -439,15 +439,35 @@ impl Workspace {
         {
             return None;
         }
-        let title = self.tabs[from].view().read(cx).tab_title();
+        // Dropping the tab activates its pane. Use the same space for its preview as sync_panes.
+        let right = self.tabs[from].view().read(cx);
+        let left = self.tabs[into].view().read(cx);
+        let content = self.panes_width_hint();
+        let preview = if right.display.preview_pane
+            && !right.columns_active()
+            && self.home_of(self.tabs[from].view().entity_id()).is_none()
+        {
+            crate::explorer::shared_preview(
+                self.last_viewport_width,
+                content,
+                0.5,
+                [left.bare_list_width(), right.bare_list_width()],
+                [left.comfy_list_width(), right.comfy_list_width()],
+                crate::prefs::preview_width(),
+            )
+            .map_or(px(0.), crate::explorer::SharedPreview::reserve)
+        } else {
+            px(0.)
+        };
+        let title = right.tab_title();
         Some(
             div()
                 .id("split-drop-zone")
                 .absolute()
                 .top(self.top_rows_height(cx))
                 .bottom(theme::paper_gap())
-                .right(theme::paper_gap())
-                .w((self.panes_width_hint() - theme::paper_gap()) / 2.)
+                .right(theme::paper_gap() + preview)
+                .w(((content - preview - theme::paper_gap()) / 2.).max(px(0.)))
                 .flex()
                 .items_center()
                 .justify_center()

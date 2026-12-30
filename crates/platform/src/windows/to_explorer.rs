@@ -27,6 +27,11 @@ use windows::core::{IUnknown, Owned, Param, w};
 pub struct ItemId(Vec<u8>);
 
 impl ItemId {
+    /// The absolute ID list, valid while this value is alive.
+    pub(crate) fn list(&self) -> *const ITEMIDLIST {
+        self.0.as_ptr().cast()
+    }
+
     /// The ID of a shell item.
     pub fn of(item: impl Param<IUnknown>) -> Option<Self> {
         // SAFETY: a live shell object; the list returned is ours and freed by `take`.
@@ -36,7 +41,7 @@ impl ItemId {
     }
 
     /// The item `name` (`shell:...`, `::{CLSID}`, a path) names. COM must be initialized.
-    fn parse(name: &str) -> Option<Self> {
+    pub(crate) fn parse(name: &str) -> Option<Self> {
         let name = windows::core::HSTRING::from(name);
         let mut list = std::ptr::null_mut();
         // SAFETY: name is NUL-terminated; list is a valid out pointer.

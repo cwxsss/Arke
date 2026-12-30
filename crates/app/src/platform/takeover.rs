@@ -94,3 +94,7 @@ pub(crate) use super::windows::folder_handler::{
     describe as describe_registration, follow_registration, restore_cli,
     shell_allowed as registration_allowed,
 };
+#[cfg(not(windows))]
+pub(crate) const fn take_name_back() {}
+#[cfg(windows)]
+pub(crate) use super::windows::exe_follow::take_name_back;

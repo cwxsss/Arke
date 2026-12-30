@@ -427,6 +427,7 @@ impl Explorer {
         // The pinned commands go where the layout puts them among Arke's rows (#1431).
         if menu.shell_slot.is_some() {
             let settings = &SettingsStore::global(cx).read(cx).settings;
+            menu.pin_verbs.clone_from(&settings.menu_pin_verbs);
             // With Shift held what was turned off is there, as Arke's rows are (`as_set`).
             if !menu.extended {
                 let hidden = settings.menu_hidden.iter();

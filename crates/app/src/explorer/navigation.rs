@@ -320,9 +320,12 @@ impl Explorer {
         cx.spawn(async move |this, cx| {
             let media = rx.recv_async().await.unwrap_or_default();
             let _ = this.update(cx, |this, cx| {
-                let target = this.pending.as_ref().map(|p| p.path.as_path());
-                let here = target.or_else(|| this.current_path()) == Some(root.as_path());
-                let blank = here && media == crate::shell::DiscMedia::Blank;
+                // An answer about a drive left meanwhile says nothing of the one shown now, and
+                // the drive's page counts as showing it: listing the disc may have failed first.
+                if this.display_path() != Some(root.as_path()) {
+                    return;
+                }
+                let blank = media == crate::shell::DiscMedia::Blank;
                 if this.blank_disc.is_some() != blank {
                     this.blank_disc = blank.then_some(root);
                     cx.notify();
@@ -332,13 +335,17 @@ impl Explorer {
         .detach();
     }
 
-    /// Open the blank disc's drive in File Explorer, which burns through its own staging area. The
+    /// [`Self::disc_in_file_explorer`] for the blank disc shown.
+    pub(crate) fn burn_in_file_explorer(&self) {
+        if let Some(root) = self.blank_disc.clone() {
+            self.disc_in_file_explorer(root);
+        }
+    }
+
+    /// Open the disc drive `root` in File Explorer, which burns through its own staging area. The
     /// drive stays with File Explorer while it burns: the windows it opens on it on the way aren't
     /// taken back (#470).
-    pub(crate) fn burn_in_file_explorer(&self) {
-        let Some(root) = self.blank_disc.clone() else {
-            return;
-        };
+    pub(super) fn disc_in_file_explorer(&self, root: PathBuf) {
         let shell = Arc::clone(&self.services.shell);
         spawn_thread("burn-in-explorer", move || {
             shell.hand_drive_to_explorer(&root);
@@ -355,7 +362,9 @@ impl Explorer {
         };
         let shown = self.error.take();
         match action {
-            ErrorAction::Retry(path) | ErrorAction::BrokenDrive(path) => self.retry(path, cx),
+            ErrorAction::Retry(path)
+            | ErrorAction::BrokenDrive(path)
+            | ErrorAction::UnlistedDisc(path) => self.retry(path, cx),
             ErrorAction::RetryOp(op) => self.retry_op(*op, cx),
             ErrorAction::OpenDefault(path) => self.open_file(path, cx),
             ErrorAction::ArchivePassword(path) => self.give_password(path),

@@ -11,6 +11,7 @@ use gpui::App;
 
 use crate::app_windows::{
     Asked, bring_to_front, home_folder, last_window, open_explorer_window, open_in_front,
+    windows_last_used_first,
 };
 use crate::bench::Bench;
 use crate::cli::Args;
@@ -573,10 +574,9 @@ pub(crate) fn search_computer(cx: &mut App, text: String) {
 /// collects what the caller selects (`platform/src/windows/openinfolder.rs`) and forwards it to the running Arke.
 pub(crate) fn shell_window(args: &Args) -> Option<platform::takeover::ShowInFolder> {
     let folder = args.path.as_ref().filter(|p| p.is_absolute())?;
-    // `--new-window` is Arke's own "Open in new window": no caller selects anything.
+    // With `--new-window` too: Windows may run "Open in new window" for "Show in folder" (#3060).
     if args.background
         || args.quit
-        || args.new_window
         || args.page.is_some()
         || args.bench.is_some()
         || std::env::var_os("ARKE_NO_SHELL_WINDOW").is_some()
@@ -617,7 +617,9 @@ fn args_as_paths(
     .collect()
 }
 
-/// Selects `items` in the newest window that shows (or is loading) their folder, or opens one.
+/// Selects `items` in a window that shows (or is loading) their folder, or opens one. The window
+/// used last is asked first: "Show in folder" just opened the folder there, and an older window
+/// that shows it too would take the selection and the front from it (#3065).
 pub(crate) fn select_items(
     cx: &mut App,
     services: &Services,
@@ -633,10 +635,7 @@ pub(crate) fn select_items(
         return false;
     }
     let shown: Vec<Arc<str>> = names.iter().map(|n| Arc::from(n.as_str())).collect();
-    for handle in cx.windows().into_iter().rev() {
-        let Some(workspace) = handle.downcast::<Workspace>() else {
-            continue;
-        };
+    for workspace in windows_last_used_first(cx) {
         let done = workspace.update(cx, |workspace, window, cx| {
             let done = workspace.active_view().update(cx, |view, cx| {
                 view.select_in_folder(folder, shown.clone(), cx)

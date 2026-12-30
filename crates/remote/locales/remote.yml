@@ -275,3 +275,16 @@ remote.device_gone:
   fr: "L'appareil a été déconnecté"
   ko: "장치 연결이 끊어졌습니다"
   th: "อุปกรณ์ถูกตัดการเชื่อมต่อ"
+
+remote.incomplete:
+  en: The copy came out incomplete and was removed. The original is unchanged
+  zh-TW: 複本不完整，已刪除。原始檔案沒有變動
+  zh-CN: 副本不完整，已删除。原始文件没有改动
+  de: Die Kopie war unvollständig und wurde entfernt. Das Original ist unverändert
+  es: La copia quedó incompleta y se eliminó. El original no ha cambiado
+  pt-BR: A cópia ficou incompleta e foi removida. O original não foi alterado
+  ja: コピーが不完全だったため削除しました。元のファイルは変更されていません
+  ru: "Копия получилась неполной и была удалена. Оригинал не изменен"
+  fr: "La copie était incomplète et a été supprimée. L'original n'a pas changé"
+  ko: "복사본이 불완전하여 제거했습니다. 원본은 그대로입니다"
+  th: "สำเนาไม่สมบูรณ์จึงถูกลบแล้ว ต้นฉบับไม่มีการเปลี่ยนแปลง"

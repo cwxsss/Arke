@@ -2096,6 +2096,9 @@ const TEST_HOOKS: &[(&str, &str)] = &[
     ("app/explorer/preview.rs divider_drag_for_test", INSIDE),
     ("app/explorer/preview.rs preview_landed_for_test", OUTSIDE),
     ("app/explorer/preview/load.rs show_loading_for_test", INSIDE),
+    ("app/explorer/preview/markdown.rs pictures_for_test", INSIDE),
+    ("app/explorer/preview/markdown.rs rows_for_test", INSIDE),
+    ("app/explorer/preview/markdown.rs text_for_test", INSIDE),
     (
         "app/explorer/preview/pdf_pane.rs pane_pdf_pages_for_test",
         DRAWN,
@@ -2219,7 +2222,10 @@ const TEST_HOOKS: &[(&str, &str)] = &[
         REACHES,
     ),
     // Stands in for security software that refuses Arke's own copy of a file.
-    ("platform/windows/fast_copy.rs refuse_eas_for_test", SETS_UP),
+    (
+        "platform/windows/fast_copy.rs refuse_extras_for_test",
+        SETS_UP,
+    ),
     ("platform/windows/fast_copy.rs refuse_for_test", SETS_UP),
     // Stands in for a drive that refuses copy flags (Remote Desktop's redirected drives, #1804),
     // which a test can't have.

@@ -53,6 +53,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{BSTR, GUID, IUnknown, Interface, PCWSTR, Ref, implement};
 
 use self::com::StandIn;
+use super::to_explorer::ItemId;
 
 /// How long the stand-in window stays registered at most.
 const LIFETIME: Duration = Duration::from_millis(3000);
@@ -512,6 +513,15 @@ pub fn start(
     folder: PathBuf,
     deliver: impl FnOnce(PathBuf, Vec<PathBuf>) + Send + 'static,
 ) -> Option<Linger> {
+    start_for(folder, None, deliver)
+}
+
+/// Registers the stand-in using the caller's item id list as well as the folder name.
+pub fn start_for(
+    folder: PathBuf,
+    asked: Option<ItemId>,
+    deliver: impl FnOnce(PathBuf, Vec<PathBuf>) + Send + 'static,
+) -> Option<Linger> {
     std::thread::Builder::new()
         .name("shell-window".into())
         .spawn(move || {
@@ -520,7 +530,7 @@ pub fn start(
                 log::info!("shell window: none for a file, {}", folder.display());
                 return;
             }
-            let items = run(&folder);
+            let items = run(&folder, asked.as_ref());
             if !items.is_empty() {
                 deliver(folder, items);
             }
@@ -530,10 +540,10 @@ pub fn start(
 }
 
 /// Runs the message loop; returns what the caller selected.
-fn run(folder: &std::path::Path) -> Vec<PathBuf> {
+fn run(folder: &std::path::Path, asked: Option<&ItemId>) -> Vec<PathBuf> {
     // SAFETY: first COM call on this thread; paired with CoUninitialize below when it succeeds.
     let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
-    let items = register_and_wait(folder).unwrap_or_else(|err| {
+    let items = register_and_wait(folder, asked).unwrap_or_else(|err| {
         log::info!("shell window for {}: {err}", folder.display());
         Vec::new()
     });
@@ -550,11 +560,24 @@ fn run(folder: &std::path::Path) -> Vec<PathBuf> {
 /// window list only finds a window registered with the very list the caller has: with just one
 /// of them the caller waits 20 s, gives up and nothing is selected (#6). Both are registered when
 /// they differ.
-fn folder_locations(name: PCWSTR) -> windows::core::Result<Vec<Pidl>> {
+fn folder_locations(name: PCWSTR, asked: Option<&ItemId>) -> windows::core::Result<Vec<Pidl>> {
+    fn add(out: &mut Vec<Pidl>, list: Pidl) {
+        let same = |known: &Pidl| unsafe { ILIsEqual(known.0.cast_const(), list.0.cast_const()) };
+        if !list.0.is_null() && !out.iter().any(|known| same(known).as_bool()) {
+            out.push(list);
+        }
+    }
+    let mut out = Vec::new();
+    if let Some(asked) = asked {
+        add(
+            &mut out,
+            Pidl(unsafe { ILCombine(Some(asked.list()), None) }),
+        );
+    }
     let mut raw = std::ptr::null_mut();
     // SAFETY: name is NUL-terminated; raw receives an allocated item id list.
     unsafe { SHParseDisplayName(name, None, &raw mut raw, 0, None) }?;
-    let mut out = vec![Pidl(raw)];
+    add(&mut out, Pidl(raw));
     // SAFETY: plain shell call.
     if let Ok(desktop) = unsafe { SHGetDesktopFolder() } {
         let mut raw = std::ptr::null_mut();
@@ -570,12 +593,8 @@ fn folder_locations(name: PCWSTR) -> windows::core::Result<Vec<Pidl>> {
                 std::ptr::null_mut(),
             )
         };
-        if parsed.is_ok() && !raw.is_null() {
-            let other = Pidl(raw);
-            // SAFETY: both lists are valid and owned by their Pidl for the call.
-            if !unsafe { ILIsEqual(out[0].0.cast_const(), other.0.cast_const()) }.as_bool() {
-                out.push(other);
-            }
+        if parsed.is_ok() {
+            add(&mut out, Pidl(raw));
         }
     }
     Ok(out)
@@ -709,9 +728,12 @@ fn register(
     Ok(registration)
 }
 
-fn register_and_wait(folder: &std::path::Path) -> windows::core::Result<Vec<PathBuf>> {
+fn register_and_wait(
+    folder: &std::path::Path,
+    asked: Option<&ItemId>,
+) -> windows::core::Result<Vec<PathBuf>> {
     let name: Vec<u16> = arke_core::wide(folder);
-    let locations = folder_locations(PCWSTR(name.as_ptr()))?;
+    let locations = folder_locations(PCWSTR(name.as_ptr()), asked)?;
     // SAFETY: standard COM activation of the shell's window list.
     let windows: IShellWindows =
         unsafe { CoCreateInstance(&ShellWindows, None, CLSCTX_LOCAL_SERVER) }?;
@@ -780,4 +802,30 @@ fn register_and_wait(folder: &std::path::Path) -> windows::core::Result<Vec<Path
         registered.elapsed().as_millis()
     );
     Ok(items)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::windows::fileops::Com;
+
+    /// A caller's own PIDL is registered as well as the two lists derived from the folder name.
+    #[test]
+    fn the_callers_own_list_is_registered_too() {
+        let _com = Com::init().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let name = arke_core::wide(dir.path());
+        let name = PCWSTR(name.as_ptr());
+        let by_name = folder_locations(name, None).unwrap().len();
+        assert!((1..=2).contains(&by_name));
+
+        let own = ItemId::parse(r"C:\").unwrap();
+        let lists = folder_locations(name, Some(&own)).unwrap();
+        assert_eq!(lists.len(), by_name + 1);
+        assert!(unsafe { ILIsEqual(lists[0].0.cast_const(), own.list()) }.as_bool());
+
+        let same = ItemId::parse(&dir.path().to_string_lossy()).unwrap();
+        let lists = folder_locations(name, Some(&same)).unwrap();
+        assert_eq!(lists.len(), by_name);
+    }
 }

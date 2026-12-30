@@ -602,7 +602,39 @@ impl SessionWindow {
     }
 }
 
+impl SessionTab {
+    /// Whether the two show the same: the same page or none, over the same folders, however they
+    /// are spelled.
+    pub(crate) fn shows_same(&self, other: &Self) -> bool {
+        (self.home, self.page) == (other.home, other.page)
+            && self.panes.len() == other.panes.len()
+            && (self.panes.iter())
+                .zip(&other.panes)
+                .all(|(a, b)| arke_core::path::same(a, b))
+    }
+
+    /// Whether the two are the same tab to pin: they show the same, or the same page of those
+    /// open once in a window (Settings, the Recycle Bin, the shelf), whatever folder is under it.
+    pub(crate) fn same_pin(&self, other: &Self) -> bool {
+        self.shows_same(other) || (self.page.is_some() && self.page == other.page)
+    }
+}
+
 impl Session {
+    /// Puts `tabs` in front of the others; the one shown stays the one shown.
+    pub(crate) fn put_in_front(&mut self, tabs: Vec<SessionTab>) {
+        let by = tabs.len();
+        if !self.tabs.is_empty() {
+            self.active += by;
+        }
+        if let Some(workspace) = &mut self.workspace {
+            for ix in &mut workspace.tabs {
+                *ix += by;
+            }
+        }
+        self.tabs.splice(0..0, tabs);
+    }
+
     /// Takes the unknown keys `saved` had, when this session was built from the tabs on screen to
     /// replace it: its own, each tab's from the first saved tab not yet taken on the same folders,
     /// and the workspace's when it has the same name.
@@ -1321,6 +1353,9 @@ pub(crate) struct Settings {
     pub(crate) menu_layout: Vec<String>,
     /// Windows commands pinned to the main menu from "More options" (`explorer_menu::pin_key` keys, in pin order).
     pub(crate) menu_pinned: Vec<String>,
+    /// Which verb keeps an existing pin when two commands differ only by file type.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub(crate) menu_pin_verbs: std::collections::BTreeMap<String, String>,
     /// The user's own commands (`custom_commands.rs`), in the order the menus have them.
     pub(crate) commands: Vec<crate::custom_commands::CustomCommand>,
     /// Where each pinned command comes from, learned from the menus seen
@@ -1557,6 +1592,7 @@ impl Default for Settings {
             batch_rename: Default::default(),
             menu_layout: Vec::new(),
             menu_pinned: Vec::new(),
+            menu_pin_verbs: std::collections::BTreeMap::new(),
             commands: Vec::new(),
             menu_pin_owners: std::collections::BTreeMap::new(),
             menu_pin_types: std::collections::BTreeMap::new(),

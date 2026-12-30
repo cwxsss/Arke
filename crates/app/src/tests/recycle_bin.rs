@@ -1029,7 +1029,7 @@ fn the_recycle_bin_selects_with_a_marquee(cx: &mut TestAppContext) {
     // A press on empty space clears the selection.
     cx.simulate_click(start, none);
     assert!(bin_selected(cx).is_empty());
-    // With Ctrl the selection stays and the rectangle adds to it.
+    // With Ctrl the selection stays and the rectangle flips what it reaches.
     let lower = point(x, top + row * 3.5);
     cx.simulate_mouse_down(start, MouseButton::Left, none);
     cx.simulate_mouse_move(lower, Some(MouseButton::Left), none);
@@ -1041,7 +1041,7 @@ fn the_recycle_bin_selects_with_a_marquee(cx: &mut TestAppContext) {
     assert_eq!(bin_selected(cx).len(), 2, "Ctrl keeps the selection");
     cx.simulate_mouse_move(to, Some(MouseButton::Left), ctrl);
     cx.simulate_mouse_up(to, MouseButton::Left, ctrl);
-    assert_eq!(bin_selected(cx).len(), 3, "row 3 added");
+    assert_eq!(bin_selected(cx), ["f3.txt"], "row 3 remains after the flip");
     // A press on a row is a click, not a rectangle.
     cx.simulate_click(point(x, top + row * 0.5), none);
     assert_eq!(bin_selected(cx), ["f5.txt"]);
@@ -1187,6 +1187,24 @@ fn home_end_and_page_keys_move_through_the_bin(cx: &mut TestAppContext) {
 
     cx.simulate_keystrokes("down");
     assert_eq!(bin_selected(cx), ["f00.txt"]);
+    cx.simulate_keystrokes("shift-down shift-down shift-up");
+    assert_eq!(
+        bin_selected(cx),
+        ["f00.txt", "f01.txt"],
+        "Shift keeps its anchor"
+    );
+    cx.simulate_keystrokes("ctrl-down");
+    assert_eq!(
+        bin_selected(cx),
+        ["f00.txt", "f01.txt"],
+        "Ctrl only moves the cursor"
+    );
+    cx.simulate_keystrokes("shift-down");
+    assert_eq!(
+        bin_selected(cx),
+        ["f02.txt", "f03.txt"],
+        "range starts at the moved cursor"
+    );
     cx.simulate_keystrokes("end");
     assert_eq!(
         bin_selected(cx),
@@ -1259,6 +1277,50 @@ fn the_bin_confirmation_answers_a_folders_keys(cx: &mut TestAppContext) {
         ["a.txt"],
         "Y confirms, even on Cancel"
     );
+}
+
+#[gpui::test]
+fn typing_a_name_in_the_bin_selects_the_matching_item(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (_, cx) = open_recycle_page(cx, &shell, &["a.txt", "中文.txt", "z.txt"]);
+    cx.simulate_input("中文");
+    assert_eq!(bin_selected(cx), ["中文.txt"]);
+}
+
+/// #2997: Ctrl+D follows the folder Delete shortcut in the Recycle Bin. A user override still wins.
+#[gpui::test]
+fn ctrl_d_deletes_permanently_in_the_recycle_bin(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (_, cx) = open_recycle_page(cx, &shell, &["a.txt", "b.txt"]);
+    click_row(cx, "a.txt");
+
+    for key in ["delete", "ctrl-d"] {
+        cx.simulate_keystrokes(key);
+        assert!(asking(cx), "{key} asks before purging");
+        answer(cx, false);
+    }
+    assert!(shell.purged.lock().is_empty());
+
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |settings, cx| {
+            settings.update(
+                |state| {
+                    state
+                        .shortcuts
+                        .insert("delete".to_owned(), vec!["ctrl-alt-d".to_owned()]);
+                },
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("ctrl-d");
+    assert!(!asking(cx), "Ctrl+D is available after the override");
+    cx.simulate_keystrokes("ctrl-alt-d");
+    assert!(asking(cx), "the overridden Delete shortcut still asks");
+    answer(cx, true);
+    wait_screen(cx, "purged", |cx| bin_rows(cx) == ["b.txt"]);
+    assert_eq!(*shell.purged.lock(), ["a.txt"]);
 }
 
 /// #844: the bin's item menu has access keys like a folder's: each row tells its own, and the

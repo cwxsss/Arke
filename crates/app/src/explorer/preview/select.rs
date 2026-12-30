@@ -29,7 +29,6 @@ use gpui::{
 use super::super::spawn_thread;
 use super::PreviewBody;
 use super::pane::{PreviewEvent, PreviewPane};
-use super::text::CopyJob;
 use crate::theme;
 
 /// A place in a surface's text: a piece, and a byte offset in its text (past its end means its
@@ -505,14 +504,23 @@ impl PreviewPane {
         let Some((from, to)) = select.selected() else {
             return false;
         };
-        let job = match self.preview.as_ref().map(|p| &p.body) {
-            Some(PreviewBody::Text { doc, .. }) => doc.copy_job(from, to),
-            Some(_) => CopyJob::ready(select.recorded_text(from, to)),
-            None => return false,
-        };
+        // What gives the text: `None` when all of a file was asked for and it can't be had.
+        let job: Box<dyn FnOnce() -> Option<String> + Send> =
+            match self.preview.as_ref().map(|p| &p.body) {
+                Some(PreviewBody::Text { doc, .. }) => {
+                    let job = doc.copy_job(from, to);
+                    Box::new(move || job.run())
+                }
+                Some(PreviewBody::Markdown(view)) => Box::new(view.copy_job(from, to)),
+                Some(_) => {
+                    let text = select.recorded_text(from, to);
+                    Box::new(move || Some(text))
+                }
+                None => return false,
+            };
         let shell = Arc::clone(&self.services.shell);
         spawn_thread("preview-copy", move || {
-            let Some(text) = job.run() else {
+            let Some(text) = job() else {
                 return;
             };
             if let Err(err) = shell.set_clipboard_text(&text) {
@@ -522,15 +530,34 @@ impl PreviewPane {
         true
     }
 
-    /// The menu's Select all: all of the text where the keys act.
-    pub(in crate::explorer) fn select_all_text(&mut self, cx: &mut Context<Self>) {
-        let last = match self.preview.as_ref().map(|p| &p.body) {
-            Some(PreviewBody::Text { doc, .. }) => (doc.count() > 0).then_some(LAST_PIECE),
-            Some(_) => self.keyed_select().pieces().checked_sub(1),
+    /// The menu's Select all, and the Select all key in Quick Look: all of the text where the
+    /// keys act. Whether there was any: a picture, a list or an empty file has none.
+    pub(in crate::explorer) fn select_all_text(&mut self, cx: &mut Context<Self>) -> bool {
+        let last = match self.preview.as_ref() {
+            Some(preview) => match &preview.body {
+                PreviewBody::Text { doc, .. } if preview.entry.size > 0 => {
+                    (doc.count() > 0).then_some(LAST_PIECE)
+                }
+                PreviewBody::Markdown(view) => view.has_text().then_some(LAST_PIECE),
+                // Only these draw pieces; anything else may still have an earlier item's.
+                PreviewBody::Document(_) | PreviewBody::Slides(_) => {
+                    self.keyed_select().pieces().checked_sub(1)
+                }
+                _ => None,
+            },
             None => None,
         };
-        if let Some(last) = last {
-            self.keyed_select().select_all(last);
+        let Some(last) = last else {
+            return false;
+        };
+        self.keyed_select().select_all(last);
+        cx.notify();
+        true
+    }
+
+    /// Drops the side pane's text selection: Ctrl+C is for the files again.
+    pub(in crate::explorer) fn drop_pane_selection(&self, cx: &mut Context<Self>) {
+        if self.previewer.pane_select.clear() {
             cx.notify();
         }
     }

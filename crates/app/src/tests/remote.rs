@@ -112,6 +112,85 @@ fn the_wrapped_shell_answers_like_the_local_one() {
     assert_eq!(drives, Some(vec![(PathBuf::from(r"C:\"), 3)]));
 }
 
+/// A file on an FTP server whose listing gives times to the minute or the day, and which tells the
+/// second when asked about the file alone, is replaced when the user chose to; one that isn't the
+/// file they saw is left as it is.
+#[test]
+fn a_file_is_replaced_whatever_the_precision_of_the_servers_listing() {
+    use crate::shell::{Landing, OpOutcome, OpProgress, Placed, Seen, SettledOp};
+    use arke_core::failure::FailReason;
+    use arke_remote::testing_ftp::{FtpOptions, ListFormat, serve_ftp};
+    let (here, _guard) = temp_dir("ftp-replace-from");
+    let source = here.join("a.txt");
+    std::fs::write(&source, b"the new one").unwrap();
+    for (format, mdtm) in [
+        (ListFormat::Dos, "20240115154535"),
+        (ListFormat::Unix, "20240115102233"),
+    ] {
+        let (root, _guard) = temp_dir("ftp-replace");
+        std::fs::write(root.join("a.txt"), b"old").unwrap();
+        let server = serve_ftp(
+            root.clone(),
+            FtpOptions {
+                format,
+                mdtm: Some(mdtm),
+                ..FtpOptions::default()
+            },
+        );
+        let folder = PathBuf::from(format!("ftp://{USER}@127.0.0.1:{}", server.port));
+        let url = arke_core::remote::RemoteUrl::from_path(&folder).unwrap();
+        let remotes = crate::remote_shell::test_remotes();
+        remotes.set_insecure_allowed(&url, true);
+        remotes
+            .sign_in(&url, Some(PASSWORD.to_owned()), false)
+            .unwrap();
+        let shell = crate::remote_shell::RemoteShell::new(
+            Arc::new(FakeShell::default()),
+            Arc::clone(&remotes),
+        );
+        let listed = remotes.list(&url).unwrap().remove(0);
+        let target = folder.join("a.txt");
+        let asked = remotes.stat(&url.join("a.txt")).unwrap();
+        assert_ne!(asked.modified, listed.modified, "{format:?}: more precise");
+        let replace = |size: u64, modified: Option<std::time::SystemTime>| {
+            let op = SettledOp {
+                items: vec![Placed {
+                    source: source.clone(),
+                    folder: folder.clone(),
+                    landing: Landing::Replaces,
+                }],
+                replaced: vec![Seen {
+                    path: target.clone(),
+                    size,
+                    modified,
+                }],
+                ..SettledOp::plain(FileOp::Copy {
+                    sources: vec![source.clone()],
+                    dest: folder.clone(),
+                })
+            };
+            let progress = Arc::new(OpProgress::default());
+            shell.file_op_settled(&op, None, &progress).0
+        };
+        let hour = Duration::from_hours(1);
+        let changed = listed.modified.map(|time| time - hour);
+        for (size, modified) in [(listed.size + 1, listed.modified), (listed.size, changed)] {
+            let Err(ShellError::Items { failed }) = replace(size, modified) else {
+                panic!("{format:?}: another file than the one chosen");
+            };
+            assert_eq!(failed[0].reason, FailReason::NameTaken);
+            assert_eq!(std::fs::read(root.join("a.txt")).unwrap(), b"old");
+        }
+        let result = replace(listed.size, listed.modified);
+        assert!(
+            matches!(result, Ok(OpOutcome::Done)),
+            "{format:?}: {result:?}"
+        );
+        assert_eq!(std::fs::read(root.join("a.txt")).unwrap(), b"the new one");
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1, "{format:?}");
+    }
+}
+
 #[gpui::test]
 fn adds_an_sftp_location_and_works_in_it(cx: &mut TestAppContext) {
     let (root, _root) = temp_dir("root");

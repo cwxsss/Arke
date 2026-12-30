@@ -560,6 +560,14 @@ impl Found {
 const SEEN_SLACK: std::time::Duration = std::time::Duration::from_secs(2);
 
 impl Seen {
+    /// Matches an undated file on servers that do not report timestamps.
+    pub const fn is_undated(&self, found: &Found) -> bool {
+        self.modified.is_none()
+            && found.modified.is_none()
+            && !found.is_dir
+            && found.size == self.size
+    }
+
     /// Whether `found` is still the file the user saw.
     pub fn is(&self, found: &Found) -> bool {
         let (Some(seen), Some(now)) = (self.modified, found.modified) else {

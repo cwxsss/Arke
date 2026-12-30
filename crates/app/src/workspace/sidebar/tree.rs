@@ -76,9 +76,6 @@ pub(super) struct DriveSpace {
     /// Free and total bytes, for the row's tooltip.
     bytes: (u64, u64),
 }
-/// Max subfolders listed per folder; past that a tree is not useful.
-const TREE_MAX_CHILDREN: usize = 500;
-
 /// Subfolders of a tree node; `None` while listing.
 type TreeChildren = Option<Rc<[PathBuf]>>;
 
@@ -322,7 +319,6 @@ impl Tree {
     fn appeared(&mut self, dir: &Path, path: PathBuf) -> bool {
         let mut changed = self.leaf.remove(dir);
         if let Some(Some(list)) = self.children.get_mut(dir)
-            && list.len() < TREE_MAX_CHILDREN
             && !list.contains(&path)
         {
             let key = |p: &Path| display_name(p).to_lowercase();
@@ -1118,9 +1114,9 @@ fn child_name(path: &Path) -> String {
     }
 }
 
-/// Subfolders of `dir` in the tree's order, and which of them have no subfolder of their own (only
-/// checked when `local`: network paths can be slow). A server (`\\nas`) has no folder to list:
-/// `probe` says what it shares (#938). Runs on a background thread.
+/// Subfolders of `dir` in the tree's order, and which of them have no subfolder of their own when
+/// the list is small enough to probe promptly. A server (`\\nas`) has no folder to list: `probe`
+/// says what it shares (#938). Runs on a background thread.
 fn list_subfolders(
     fs: &dyn arke_core::Fs,
     probe: Option<&dyn arke_core::net::NetProbe>,
@@ -1141,7 +1137,6 @@ fn list_subfolders(
         .into_iter()
         .filter(|e| e.is_dir_like() && !hiding.conceals(e))
         .map(|e| arke_core::site::canonical(dir.join(&*e.name)))
-        .take(TREE_MAX_CHILDREN)
         .collect();
     // Same case-insensitive natural order as the file list.
     dirs.sort_by(|a, b| {
@@ -1151,7 +1146,11 @@ fn list_subfolders(
         )
     });
     // Subfolders without nested folders get no chevron.
-    let leaves = if local {
+    // Probing every child synchronously makes opening a directory with thousands of children
+    // wait on thousands of filesystem calls. Large local lists leave the chevrons optimistic and
+    // resolve each row when it is expanded. Small lists retain the immediate leaf indication.
+    const LEAF_PROBE_LIMIT: usize = 500;
+    let leaves = if local && dirs.len() <= LEAF_PROBE_LIMIT {
         dirs.iter()
             .filter(|d| !has_subfolder(fs, d, hiding))
             .cloned()
@@ -1863,6 +1862,30 @@ mod tests {
         assert_eq!(names, ["docs", "2026", "a"]);
     }
 
+    /// Large folders are not truncated, and their children are not all probed before the first
+    /// frame. Leaf status is resolved when a row is expanded.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn a_large_folder_lists_all_children_without_probing_each_one() {
+        use arke_core::{Entry, EntryKind};
+        let fs = arke_core::fake::FakeFs::new();
+        let entries: Vec<Entry> = (0..501)
+            .map(|n| Entry::new(format!("d{n:04}"), EntryKind::Dir, 0, None, 0))
+            .collect();
+        fs.insert_dir(r"C:\large", entries);
+        let (dirs, leaves) = list_subfolders(
+            fs.as_ref(),
+            None,
+            Path::new(r"C:\large"),
+            true,
+            Hiding::default(),
+        );
+        assert_eq!(dirs.len(), 501);
+        assert!(leaves.is_empty(), "large lists defer leaf probes");
+        assert_eq!(dirs.first(), Some(&PathBuf::from(r"C:\large\d0000")));
+        assert_eq!(dirs.last(), Some(&PathBuf::from(r"C:\large\d0500")));
+    }
+
     /// A folder renamed while it is open stays open with what is under it, and one known to have
     /// no subfolders gets no arrow.
     #[test]
@@ -2052,6 +2075,17 @@ mod tests {
         assert!(tree.is_leaf(Path::new(r"C:\w\a")));
         assert!(tree.appeared(Path::new(r"C:\w\a"), PathBuf::from(r"C:\w\a\n")));
         assert!(!tree.is_leaf(Path::new(r"C:\w\a")));
+    }
+
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn a_new_folder_is_added_after_the_first_five_hundred() {
+        let parent = Path::new(r"C:\w");
+        let mut tree = Tree::default();
+        let dirs: Vec<PathBuf> = (0..500).map(|n| parent.join(format!("d{n:04}"))).collect();
+        tree.listed(parent.to_path_buf(), dirs, Vec::new());
+        assert!(tree.appeared(parent, parent.join("d0500")));
+        assert_eq!(tree.children(parent).unwrap().as_ref().unwrap().len(), 501);
     }
 
     #[test]

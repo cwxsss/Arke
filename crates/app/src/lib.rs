@@ -750,6 +750,9 @@ fn app_main(mut args: Args) {
                     menu_rows::load();
                 });
         }
+        if resident {
+            platform::takeover::take_name_back();
+        }
         if !background {
             cx.activate(true);
         }

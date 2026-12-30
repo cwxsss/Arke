@@ -898,6 +898,7 @@ pub(crate) struct ContextMenu {
     pin_rows: submenus::PinRows,
     /// Single extensions' menus read for pinned commands, by session, while they are held.
     parts: Vec<(u64, Vec<MenuEntry>)>,
+    pin_verbs: std::collections::BTreeMap<String, String>,
     /// Id those were asked for with (the whole menu's request).
     parts_request: Option<u64>,
     /// A drop menu: id its folder's drag-and-drop handlers were asked for with
@@ -1051,6 +1052,7 @@ impl ContextMenu {
             pin_hint_shown: std::cell::Cell::new(false),
             pin_rows: submenus::PinRows::default(),
             parts: Vec::new(),
+            pin_verbs: std::collections::BTreeMap::new(),
             parts_request: None,
             drop_request: None,
             drop_rows: Vec::new(),
@@ -1276,6 +1278,15 @@ impl ContextMenu {
     pub(crate) fn more_options_command(&self, label: &str) -> Option<MenuCommand> {
         self.shell_children()?.iter().find_map(|e| match e {
             MenuEntry::Item(i) if &*i.label == label => Some(i.command),
+            _ => None,
+        })
+    }
+
+    /// Test helper: the pin key of the row labelled `label` under "Show more options".
+    #[cfg(test)]
+    pub(crate) fn pin_of(&self, label: &str) -> Option<String> {
+        self.shell_children()?.iter().find_map(|e| match e {
+            MenuEntry::Item(i) if &*i.label == label => i.pin.clone(),
             _ => None,
         })
     }

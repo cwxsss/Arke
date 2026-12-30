@@ -92,6 +92,7 @@ mod place_menus;
 mod place_names;
 mod popup_menus;
 mod preview_info;
+mod preview_markdown;
 mod preview_media;
 mod preview_resave;
 mod preview_select;
@@ -577,6 +578,8 @@ struct FakeShell {
     native_properties: Mutex<Vec<Vec<PathBuf>>>,
     /// Drives holding a blank disc.
     blank_discs: Mutex<Vec<PathBuf>>,
+    optical_drives: Mutex<Vec<PathBuf>>,
+    disc_gate: Mutex<Option<flume::Receiver<()>>>,
     /// BitLocker drives that are locked; asking to unlock one (`unlock_drive`) lists it as asked
     /// and unlocks it.
     pub(crate) locked_drives: Mutex<Vec<PathBuf>>,
@@ -1848,6 +1851,7 @@ impl Shell for FakeShell {
 
     fn is_optical(&self, root: &Path) -> bool {
         self.blank_discs.lock().iter().any(|d| d == root)
+            || self.optical_drives.lock().iter().any(|d| d == root)
     }
 
     fn is_drive_locked(&self, root: &Path) -> bool {
@@ -1915,6 +1919,12 @@ impl Shell for FakeShell {
 
     fn disc_media(&self, root: &Path) -> crate::shell::DiscMedia {
         assert!(!arke_core::fs::is_ui_thread());
+        let gate = self.disc_gate.lock().clone();
+        if let Some(gate) = gate
+            && std::thread::current().name() == Some("disc-probe")
+        {
+            let _ = gate.recv_timeout(Duration::from_secs(20));
+        }
         if self.blank_discs.lock().iter().any(|d| d == root) {
             crate::shell::DiscMedia::Blank
         } else {

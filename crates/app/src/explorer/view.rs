@@ -39,10 +39,6 @@ pub(super) mod toasts;
 
 pub(crate) use photo_scrubber::ScrubberState;
 
-/// Above this many selected items their totals aren't computed (total size, the preview's
-/// summary): only the count is shown
-pub(super) const SIZE_SUM_MAX: usize = 5_000;
-
 // ───────────────────────── Shared components ─────────────────────────
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -279,6 +275,7 @@ impl Explorer {
         self.sync_folder_sizes(cx);
         self.sync_status_total();
         self.sync_asked_sizes();
+        self.count_selection(cx);
         self.sync_cloud_states(window, cx);
     }
 }

@@ -21,6 +21,9 @@ pub struct HostKey {
 /// Why a remote operation failed.
 #[derive(Debug, thiserror::Error)]
 pub enum RemoteError {
+    /// The server reported a different size after the upload.
+    #[error("{}", t!("remote.incomplete"))]
+    Incomplete,
     /// The host name does not resolve.
     #[error("{}", t!("remote.no_host", host = .0))]
     NoSuchHost(String),

@@ -71,7 +71,7 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Security::{GetTokenInformation, TOKEN_QUERY};
-use windows::Win32::Storage::FileSystem::GetDriveTypeW;
+use windows::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives};
 use windows::Win32::System::Com::{
     CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance,
     CoInitializeEx, CoTaskMemFree, CoUninitialize, IConnectionPointContainer, IDispatch_Impl,
@@ -2061,6 +2061,36 @@ fn drive_type(letter: u8) -> u32 {
     let root = [u16::from(letter), u16::from(b':'), u16::from(b'\\'), 0];
     // SAFETY: `root` is NUL-terminated. GetDriveTypeW reads local mount info only.
     unsafe { GetDriveTypeW(PCWSTR(root.as_ptr())) }
+}
+
+/// Whether Explorer should keep a folder because Arke cannot read it on a currently mounted
+/// drive. This is checked for each folder handed through the COM handler.
+pub fn only_explorer_reads(path: &Path) -> bool {
+    // SAFETY: reads the bit mask of logical drives and has no pointer arguments.
+    let letters = unsafe { GetLogicalDrives() };
+    let refused = drive_not_seen(path, drive_type)
+        && path
+            .as_os_str()
+            .as_encoded_bytes()
+            .first()
+            .is_some_and(|letter| {
+                letter.is_ascii_alphabetic()
+                    && letters & (1 << (letter.to_ascii_uppercase() - b'A')) != 0
+            })
+        && std::fs::read_dir(path).is_err();
+    if refused {
+        note_reveal(path, false);
+    }
+    refused
+}
+
+fn drive_not_seen(path: &Path, drive_type: impl FnOnce(u8) -> u32) -> bool {
+    let bytes = path.as_os_str().as_encoded_bytes();
+    bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && bytes[2] == b'\\'
+        && matches!(drive_type(bytes[0]), 0 | 1)
 }
 
 /// `<windows_dir>explorer.exe` or `<windows_dir>SysWOW64\explorer.exe`, ignoring case;

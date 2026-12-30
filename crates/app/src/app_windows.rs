@@ -131,16 +131,24 @@ async fn next_turn() {
 
 /// The Arke window used last, else the newest; `None` when no window is open.
 pub(crate) fn last_window(cx: &App) -> Option<gpui::WindowHandle<Workspace>> {
-    let windows: Vec<_> = cx
-        .windows()
-        .into_iter()
-        .filter_map(|w| w.downcast::<Workspace>())
-        .collect();
+    windows_last_used_first(cx).into_iter().next()
+}
+
+/// Arke windows ordered with the last active window first, then newest to oldest.
+pub(crate) fn windows_last_used_first(cx: &App) -> Vec<gpui::WindowHandle<Workspace>> {
     let last = cx
         .try_global::<workspace::LastActiveWindow>()
         .and_then(|l| l.0)
         .and_then(|w| w.downcast::<Workspace>());
-    pick_tab_host(&windows, last)
+    let mut windows: Vec<_> = cx
+        .windows()
+        .into_iter()
+        .filter_map(|w| w.downcast::<Workspace>())
+        .collect();
+    let first = pick_tab_host(&windows, last);
+    windows.reverse();
+    windows.sort_by_key(|&window| Some(window) != first);
+    windows
 }
 
 /// `last` if it is still open, otherwise the newest window.

@@ -14,6 +14,7 @@ use gpui::{
 };
 
 use super::super::enter::{into_zip, is_zip};
+use super::super::filters::unread_info;
 use super::super::fold::{self, Info, RowLayout, RowParts, SelectionLayout, SelectionParts};
 use super::super::layout;
 use super::super::ops::DeletePermanently;
@@ -934,8 +935,14 @@ impl Explorer {
             return fold::row_layout(room, 0., &parts);
         }
         let (info, tools) = (self.row_slots.info.get(), self.row_slots.tools.get());
+        // Added up in the screen's pixels, whole numbers: at 125 % the widths have fractions that
+        // f32 doesn't hold, and the same room came to a hair more or less depending on how the
+        // three shared it. Where the row fits to the pixel, that went back and forth between two
+        // layouts for ever (#3042).
+        let scale = window.scale_factor();
         let [path, info, tools] = [path, info, tools].map(f32::from);
-        let room = path + info + tools;
+        let on_screen = [path, info, tools].map(|width| (width * scale).round());
+        let room = on_screen.iter().sum::<f32>() / scale;
         let share = self.path_bar_share();
         let layout = fold::row_layout(room, share, &parts);
         // Once per change: the row draws on every hover.
@@ -1119,8 +1126,8 @@ impl Explorer {
             .then(|| DropPlace::program(model.path.join(&*entry.name), Self::drop_tab(cx)))
     }
 
-    /// Total size of the selection: its files, and its folders whose size is known. Skipped
-    /// when too many are selected (see [`Self::selection_totals`]).
+    /// Total size of the selection: its files, and its folders whose size is known (see
+    /// [`Self::selection_totals`]).
     pub(crate) fn selected_size(&self) -> Option<u64> {
         self.selection_totals()?.size
     }
@@ -1155,6 +1162,7 @@ impl Explorer {
                 if r.errors > 0 {
                     parts.push(tn!("info.unreadable", r.errors as usize).into_owned());
                 }
+                parts.extend(unread_info(r.unread));
             }
             return parts;
         }

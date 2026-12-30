@@ -24,6 +24,7 @@ use crate::settings::SettingsStore;
 /// Where each kind of command is bound.
 const WORKSPACE: &[&str] = &["Workspace"];
 const EXPLORER: &[&str] = &["Explorer"];
+const DELETES: &[&str] = &["Explorer", "RecycleBin"];
 /// Also bound on the pages that cover a tab (`workspace.rs`).
 const EXPLORER_PAGES: &[&str] = &[
     "Explorer",
@@ -384,14 +385,14 @@ pub(crate) static COMMANDS: &[Command] = &[
     ),
     command!(
         files "delete",
-        EXPLORER,
+        DELETES,
         // Ctrl+D as in File Explorer.
         ["delete", "ctrl-d"],
         crate::explorer::ops::DeleteFiles
     ),
     command!(
         files "delete_permanently",
-        EXPLORER,
+        DELETES,
         ["shift-delete"],
         crate::explorer::ops::DeletePermanently
     ),

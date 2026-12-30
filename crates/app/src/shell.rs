@@ -961,7 +961,7 @@ pub(crate) enum BroughtOver {
 /// Why a drive that isn't locked can't be read (#1516).
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(
-    not(windows),
+    all(not(windows), not(test)),
     expect(dead_code, reason = "only Windows tells why a drive can't be read")
 )]
 pub(crate) enum DriveFault {

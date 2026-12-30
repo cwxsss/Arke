@@ -63,7 +63,6 @@ mod layout;
 mod length;
 mod list_ime;
 mod localized_names;
-mod markdown_view;
 mod marquee;
 mod navigation;
 pub(crate) use navigation::{follow_saved_paths, rebased_path};
@@ -423,6 +422,8 @@ pub(crate) enum ErrorAction {
     Unlock(PathBuf),
     /// A drive that can't be read (#1516): try it again, or Format it through Windows' dialog.
     BrokenDrive(PathBuf),
+    /// A disc that can't be listed: try it again, or open it in File Explorer, which burns.
+    UnlistedDisc(PathBuf),
     /// "Get access permanently" to this folder, whose permissions refuse the user, as File
     /// Explorer's Continue does (#1085), then open it. `asking` while the system's permission
     /// prompt is up and the permissions change.
@@ -454,6 +455,11 @@ pub(crate) enum AppEvent {
     DriveBroken {
         root: PathBuf,
         fault: crate::shell::DriveFault,
+    },
+    /// A failed optical drive must never offer to format the disc.
+    DiscUnlisted {
+        root: PathBuf,
+        blank: bool,
     },
     /// A drive was found locked, or not any more: the icons are drawn again.
     LockedDrivesChanged,
@@ -607,10 +613,16 @@ pub(crate) enum AppEvent {
         generation: u64,
         details: arke_core::media_info::MediaDetails,
     },
-    /// The pictures a previewed Markdown file shows from its folder (#554), by source as written.
-    PreviewImages {
+    /// A picture a previewed Markdown file shows from its folder (#554), by source as written.
+    PreviewPicture {
         generation: u64,
-        images: Vec<(String, preview::MdImage)>,
+        src: String,
+        image: preview::MdImage,
+    },
+    /// A previewed Markdown file, all of it: what was shown so far is the head.
+    PreviewMarkdown {
+        generation: u64,
+        page: preview::MarkdownPage,
     },
     /// The total size of the previewed folder, worked out or looked up in the background
     /// (`explorer/preview/folder_total.rs`).
@@ -658,6 +670,7 @@ pub(crate) enum AppEvent {
     CloudScan {
         dir: PathBuf,
         version: u64,
+        rows: cloud::ScannedRows,
         scan: crate::shell::CloudScan,
     },
     /// The shell hints that the items of this folder changed (`explorer/cloud.rs`).
